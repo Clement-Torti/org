@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1B7A6B">
-<meta name="description" content="Un seul endroit pour la recherche d'emploi, la voiture et le logement à Strasbourg.">
-<title>Ma nouvelle vie à Strasbourg</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+<meta name="theme-color" content="#24406B">
+<meta name="description" content="Cap Strasbourg : le travail, le logement, la voiture, les démarches et les sorties — tout ton nouveau départ au même endroit.">
+<title>Cap Strasbourg</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%2324406B'/%3E%3Cpath d='M20 7.5c-5.2 0-9.4 4.1-9.4 9.3 0 6.9 8.1 15.2 8.7 15.8.4.4 1 .4 1.4 0 .6-.6 8.7-8.9 8.7-15.8 0-5.2-4.2-9.3-9.4-9.3z' fill='%23E2694A'/%3E%3Ccircle cx='20' cy='16.8' r='3.5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="assets/styles.css">
@@ -17,8 +20,10 @@
      1. Connexion : demander l'URL de l'application web
      ============================================================ -->
 <main id="view-connect" class="sheet sheet--narrow" hidden>
-  <h1 class="doc-title">🎯 Ma nouvelle vie à Strasbourg</h1>
-  <p class="doc-subtitle">Le travail, la voiture, le logement — au même endroit</p>
+  <div class="brand brand--center"><svg class="brand-logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#24406B"/><path d="M20 7.5c-5.2 0-9.4 4.1-9.4 9.3 0 6.9 8.1 15.2 8.7 15.8.4.4 1 .4 1.4 0 .6-.6 8.7-8.9 8.7-15.8 0-5.2-4.2-9.3-9.4-9.3z" fill="#E2694A"/><circle cx="20" cy="16.8" r="3.5" fill="#fff"/></svg>
+    <div><h1 class="brand-name">Cap Strasbourg</h1>
+    <p class="brand-tag">Ton nouveau départ, au même endroit</p></div>
+  </div>
 
   <div id="connect-error" class="banner" hidden></div>
 
@@ -57,8 +62,10 @@
      2. Choisir un profil
      ============================================================ -->
 <main id="view-profiles" class="sheet sheet--narrow" hidden>
-  <h1 class="doc-title">🎯 Ma nouvelle vie à Strasbourg</h1>
-  <p class="doc-subtitle">Qui es-tu ?</p>
+  <div class="brand brand--center"><svg class="brand-logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#24406B"/><path d="M20 7.5c-5.2 0-9.4 4.1-9.4 9.3 0 6.9 8.1 15.2 8.7 15.8.4.4 1 .4 1.4 0 .6-.6 8.7-8.9 8.7-15.8 0-5.2-4.2-9.3-9.4-9.3z" fill="#E2694A"/><circle cx="20" cy="16.8" r="3.5" fill="#fff"/></svg>
+    <div><h1 class="brand-name">Cap Strasbourg</h1>
+    <p class="brand-tag">Qui es-tu ?</p></div>
+  </div>
 
   <div id="profiles-error" class="banner" hidden></div>
 
@@ -85,11 +92,15 @@
 <main id="view-app" class="sheet" hidden>
 
   <div class="topbar">
+    <div class="brand"><svg class="brand-logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#24406B"/><path d="M20 7.5c-5.2 0-9.4 4.1-9.4 9.3 0 6.9 8.1 15.2 8.7 15.8.4.4 1 .4 1.4 0 .6-.6 8.7-8.9 8.7-15.8 0-5.2-4.2-9.3-9.4-9.3z" fill="#E2694A"/><circle cx="20" cy="16.8" r="3.5" fill="#fff"/></svg>
+      <div><h1 class="brand-name">Cap Strasbourg</h1>
+      <p class="brand-tag">Travail, logement, voiture, démarches et sorties</p></div>
+    </div>
+    <span class="topbar-spacer"></span>
     <span class="profile-chip">
       <span id="profile-avatar" class="avatar" aria-hidden="true"></span>
       <span id="profile-name"></span>
     </span>
-    <span class="topbar-spacer"></span>
     <span id="save-state" class="save-state" data-state="idle" role="status" aria-live="polite">
       <span class="dot" aria-hidden="true"></span><span id="save-state-text">À jour</span>
     </span>
@@ -99,13 +110,12 @@
   <div id="app-error" class="banner" hidden></div>
   <div id="stale-backend" class="banner banner--warn" hidden></div>
 
-  <h1 class="doc-title">🎯 Ma nouvelle vie à Strasbourg</h1>
-  <p class="doc-subtitle">Le travail, la voiture, le logement — au même endroit</p>
-
-  <nav class="tabs" role="tablist" aria-label="Les trois recherches">
+  <nav class="tabs" role="tablist" aria-label="Les volets">
+    <button class="tab" type="button" role="tab" data-tab="installation">📋 Installation</button>
     <button class="tab" type="button" role="tab" data-tab="emploi">💼 Emploi</button>
-    <button class="tab" type="button" role="tab" data-tab="vehicule">🚗 Véhicule</button>
     <button class="tab" type="button" role="tab" data-tab="logement">🏠 Logement</button>
+    <button class="tab" type="button" role="tab" data-tab="vehicule">🚗 Véhicule</button>
+    <button class="tab" type="button" role="tab" data-tab="visites">🗺️ Visites</button>
   </nav>
 
 <!-- =========================== VOLET EMPLOI =========================== -->
@@ -404,9 +414,97 @@
   </section>
 </div><!-- /volet logement -->
 
+<!-- ======================== VOLET INSTALLATION ======================== -->
+<div class="pane" data-pane="installation" hidden>
+
+  <p class="doc-note">
+    Tout ce qu'il faut faire pour s'installer : les papiers, la santé, le déménagement, les
+    abonnements, les achats, et même trouver des activités et des gens. Les catégories et les
+    étapes sont à toi : renomme, ajoute, supprime.
+  </p>
+
+  <div id="inst-summary" class="inst-summary"></div>
+
+  <div class="inst-bar">
+    <button id="inst-add-group" class="btn btn--primary btn--sm" type="button">+ Ajouter une catégorie</button>
+    <button id="inst-seed" class="btn btn--sm" type="button">Partir d'une liste toute faite</button>
+    <span class="topbar-spacer"></span>
+    <input id="inst-search" class="input inst-search" type="search" autocomplete="off"
+           placeholder="Rechercher une étape…" aria-label="Rechercher une étape">
+    <label class="inst-toggle"><input id="inst-hide-done" type="checkbox"> Masquer ce qui est fait</label>
+  </div>
+
+  <div id="inst-upcoming"></div>
+  <div id="inst-groups"></div>
+</div><!-- /volet installation -->
+
+<!-- ========================== VOLET VISITES =========================== -->
+<div class="pane" data-pane="visites" hidden>
+
+  <p class="doc-note">
+    Les endroits où tu veux aller. Cherche un lieu ou clique sur la carte pour le proposer,
+    range-le dans une liste, et ouvre sa fiche pour la photo, la date, la checklist et tes notes.
+  </p>
+
+  <div class="vis-bar">
+    <form id="vis-search-form" class="vis-search" autocomplete="off">
+      <input id="vis-search" class="input" type="search"
+             placeholder="Chercher un lieu. Ex. : Cathédrale de Strasbourg, Colmar…"
+             aria-label="Chercher un lieu">
+      <button class="btn btn--primary btn--sm" type="submit">Chercher</button>
+      <div id="vis-results" class="vis-results" hidden></div>
+    </form>
+    <div class="seg" role="group" aria-label="Affichage">
+      <button class="seg-item" type="button" data-vis-view="map">🗺️ Carte</button>
+      <button class="seg-item" type="button" data-vis-view="cal">📅 Calendrier</button>
+    </div>
+  </div>
+
+  <div class="vis-layout">
+    <aside class="vis-side">
+      <div class="vis-side-head">
+        <span>Listes</span>
+        <button id="vis-add-list" class="btn btn--ghost btn--sm" type="button">+ Liste</button>
+      </div>
+      <div id="vis-lists" class="vis-nav"></div>
+
+      <label class="inst-toggle vis-hide"><input id="vis-hide-visited" type="checkbox"> Masquer les lieux visités</label>
+
+      <div class="vis-side-head"><span>Lieux</span><span id="vis-count" class="count-hint"></span></div>
+      <div id="vis-places" class="vis-nav vis-places"></div>
+
+      <div class="vis-side-foot">
+        <button id="vis-import" class="btn btn--ghost btn--sm" type="button">Importer depuis l'app Visites (JSON)</button>
+        <input id="vis-import-file" type="file" accept="application/json,.json" hidden>
+      </div>
+    </aside>
+
+    <div class="vis-main">
+      <div id="vis-map-wrap" class="vis-map-wrap">
+        <div id="vis-map" class="vis-map"></div>
+        <p class="vis-map-hint">Clique sur la carte pour proposer un lieu</p>
+      </div>
+
+      <div id="vis-cal" class="vis-cal" hidden>
+        <div class="vis-cal-head">
+          <button class="btn btn--sm" type="button" data-cal-shift="-1" aria-label="Mois précédent">‹</button>
+          <strong id="vis-cal-month" class="vis-cal-month"></strong>
+          <button class="btn btn--sm" type="button" data-cal-shift="1" aria-label="Mois suivant">›</button>
+          <button class="btn btn--ghost btn--sm" type="button" data-cal-today="1">Aujourd'hui</button>
+          <span id="vis-cal-count" class="count-hint"></span>
+        </div>
+        <div id="vis-cal-grid" class="vis-cal-grid"></div>
+        <div id="vis-cal-agenda" class="vis-cal-agenda"></div>
+      </div>
+
+      <aside id="vis-drawer" class="vis-drawer" hidden aria-label="Fiche du lieu"></aside>
+    </div>
+  </div>
+</div><!-- /volet visites -->
+
   <hr class="rule">
   <p class="doc-footer">
-    Tout est enregistré dans ta feuille Google Sheets ·
+    Cap Strasbourg · tout est enregistré dans ta feuille Google Sheets ·
     <button id="btn-reload-app" class="btn btn--ghost btn--sm" type="button">Recharger</button>
     <button id="btn-change-key-app" class="btn btn--ghost btn--sm" type="button">Changer la clé</button>
   </p>

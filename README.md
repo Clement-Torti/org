@@ -1,8 +1,12 @@
-# 🎯 Mi búsqueda de empleo en Estrasburgo
+# Cap Strasbourg
 
-Versión web y responsive del documento `template.docx`: mismo diseño (teal `#1B7A6B`,
-Calibri, tablas de cabecera oscura), pero editable desde el móvil y con los datos
-guardados en **tu propia hoja de Google Sheets**.
+Todo lo de la mudanza a Estrasburgo en una sola página: el empleo, el piso, el coche,
+los trámites de la instalación y los sitios que visitar. Editable desde el móvil, con
+los datos guardados en **tu propia hoja de Google Sheets**.
+
+Empezó como la versión web del documento `template.docx` (la búsqueda de empleo) y se
+ha ido ampliando; de ahí el nombre del repositorio, `work`. Marca: azul noche `#24406B`
+y coral `#E2694A`, tipografía Inter.
 
 > **La interfaz está en francés.** Los nombres de columna de la hoja y los comentarios
 > del código se quedan en castellano a propósito: renombrar las columnas rompería las
@@ -17,9 +21,16 @@ guardados en **tu propia hoja de Google Sheets**.
 - Nota sobre 10 por candidatura (con un texto libre para explicar por qué esa nota), y
   una **ficha detallada** por candidatura con mapa, misiones, sueldo, modalidad,
   ventajas, lettre de motivation, preguntas de entrevista y contactos.
-- **Tres búsquedas en una página**, en pestañas: **Emploi**, **Véhicule** y **Logement**.
-  Las tres tienen la misma forma —dónde buscar, mis criterios, los candidatos y las
-  ofertas concretas con su ficha— y comparten el mismo código.
+- **Cinco volets en pestañas**: **Installation**, **Emploi**, **Logement**, **Véhicule**
+  y **Visites**. Emploi, Véhicule y Logement tienen la misma forma —dónde buscar, mis
+  criterios, los candidatos y las ofertas concretas con su ficha— y comparten el mismo código.
+- **Installation**: las etapas de la mudanza por categorías (papeles, salud, mudanza,
+  suministros, compras, transporte, vida social…). Todo es editable; «Partir d'une liste
+  toute faite» carga una lista de partida que se fusiona por nombre, sin duplicar.
+- **Visites**: la app *Visites France* integrada. Listas, mapa donde se proponen lugares
+  (buscador o clic), ficha por lugar con foto automática (Wikipedia / Commons), checklist,
+  notas, fecha y calendario. «Importer depuis l'app Visites (JSON)» trae lo que había en
+  la app antigua (allí: *Datos y sincronización → Exportar JSON*).
 - **Búsqueda de ofertas con IA**: la página genera un prompt con tu perfil, tus tipos de
   puesto y lo que ya tienes apuntado; tú lo pegas en la IA que quieras y traes de vuelta
   su JSON, que se convierte en candidaturas «à valider». La página no habla con ninguna
@@ -230,6 +241,10 @@ arrastrando el marcador; se guarda como `lat`/`lon` en la hoja.
 | `Inspections` | `id`, `profileId`, `domain`, `offerId`, `position`, `item`, `done`, `nota` |
 | `Contacts` | `id`, `profileId`, `applicationId`, `position`, `name`, `role`, `email`, `phone` |
 | `Drafts` | `id`, `profileId`, `position`, `kind`, `name`, `subject`, `body` |
+| `TaskGroups` | `id`, `profileId`, `position`, `name`, `icon` |
+| `Tasks` | `id`, `profileId`, `groupId`, `position`, `titulo`, `estado`, `fecha`, `notas`, `enlace` |
+| `VisitLists` | `id`, `profileId`, `position`, `name`, `icon` |
+| `Visits` | `id`, `profileId`, `listId`, `position`, `titulo`, `icono`, `lat`, `lon`, `estado`, `fecha`, `portada`, `notas`, `tareas` (JSON) |
 
 Las columnas nuevas se añaden **siempre al final**. Insertarlas en medio desalinearía
 las filas ya guardadas: es la razón por la que `nota` aparece después de `enlace` y no

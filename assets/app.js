@@ -1,5 +1,5 @@
 /* =============================================================
-   Ma recherche d'emploi a Strasbourg
+   Cap Strasbourg: empleo, vivienda, coche, instalacion y visitas
    Front-end de una sola pagina. La base de datos es una hoja de
    Google Sheets, a la que se habla a traves de una app web de
    Apps Script. La URL de esa app es la unica "clave" y la
@@ -187,7 +187,13 @@
     checks: [],
     vehOffers: [],
     homeOffers: [],
-    inspections: []
+    inspections: [],
+
+    // Visites e Installation
+    visitLists: [],
+    visits: [],
+    taskGroups: [],
+    tasks: []
   };
 
   var openAppId = null;   // candidatura abierta en la ficha
@@ -597,6 +603,11 @@
       state.vehOffers = data.vehOffers || [];
       state.homeOffers = data.homeOffers || [];
       state.inspections = data.inspections || [];
+      state.visitLists = data.visitLists || [];
+      state.visits = data.visits || [];
+      state.taskGroups = data.taskGroups || [];
+      state.tasks = data.tasks || [];
+      vis.sel = null; visFitKey = '';
       coSel = null; coQuery = ''; coPage = 0; trackPages = {}; draftSel = null;
       $('companies-search').value = '';
       localStorage.setItem(LS_PROFILE, id);
@@ -604,6 +615,8 @@
       hideBanner('app-error');
       setSaveState('idle');
       show('app');
+      // La carta de Visites solo se puede crear con la pagina ya a la vista.
+      showVisView(vis.view, true);
     }).catch(function (err) {
       showBanner('profiles-error', 'Ouverture du profil impossible : ' + err.message);
       show('profiles');
@@ -632,6 +645,8 @@
     renderDrafts();
     renderVehicule();
     renderLogement();
+    renderInstallation();
+    renderVisites();
     // La pestana se recuerda: al recargar se vuelve donde estabas.
     var saved = 'emploi';
     try { saved = localStorage.getItem(LS_TAB) || 'emploi'; } catch (e) {}
@@ -3184,7 +3199,7 @@
   // =====================================================================
 
   var LS_TAB = 'estrasburgo.tab';
-  var TABS = ['emploi', 'vehicule', 'logement'];
+  var TABS = ['emploi', 'vehicule', 'logement', 'installation', 'visites'];
 
   // ------------------------------------------------------- catalogos: sitios
 
@@ -3448,6 +3463,7 @@
     // Los mapas se miden mal mientras estan ocultos: hay que remedirlos.
     if (name === 'emploi') showEmView(emView);
     if (name === 'logement') { initHomeMap(); syncHomeMarkers(); }
+    if (name === 'visites') showVisView(vis.view, true);
   }
 
   document.addEventListener('click', function (e) {
@@ -4928,6 +4944,1303 @@
     if (!$('veh-modal').hidden) return closeVehOffer();
     if (!$('home-modal').hidden) return closeHomeOffer();
   });
+
+  // =====================================================================
+  //  Volet Installation: las etapas de la mudanza, por categoria
+  //  Todo es editable: las categorias son filas como las demas, y la
+  //  lista toda hecha solo es un punto de partida que se fusiona por nombre.
+  // =====================================================================
+
+  var TASK_STATUTS = [
+    { value: '', label: 'À faire', tone: 'todo' },
+    { value: 'En cours', label: 'En cours', tone: 'progress' },
+    { value: 'Fait', label: 'Fait', tone: 'good' },
+    { value: 'Pas concerné', label: 'Pas concerné', tone: 'low' }
+  ];
+
+  var LS_INST_HIDE = 'estrasburgo.instHideDone';
+  var instQuery = '';
+  var instClosed = {};   // categorias plegadas a mano durante la sesion
+
+  /** [icono, nombre, [[etapa, notas, enlace], ...]] */
+  var TASK_SEED = [
+    ['🏛️', 'Démarches administratives', [
+      ['Rassembler les papiers importants', 'Pièce d’identité, acte de naissance, diplômes, contrats. Traductions si on te les demande.', ''],
+      ['Titre de séjour (si besoin)', 'Seulement hors Union européenne.', 'https://administration-etrangers-en-france.interieur.gouv.fr'],
+      ['Ouvrir un compte bancaire français', 'Le RIB est demandé partout : salaire, loyer, CAF, abonnements.', ''],
+      ['Demander un numéro de sécurité sociale', '', 'https://www.ameli.fr'],
+      ['Créer son compte Ameli et commander la carte Vitale', '', 'https://www.ameli.fr'],
+      ['Souscrire une mutuelle (complémentaire santé)', 'Souvent proposée par l’employeur.', ''],
+      ['S’inscrire à France Travail', 'Si tu es en recherche d’emploi.', 'https://www.francetravail.fr'],
+      ['Demander l’aide au logement (CAF)', '', 'https://www.caf.fr'],
+      ['Signaler son changement d’adresse', 'Un seul formulaire pour plusieurs organismes.', 'https://www.service-public.fr/particuliers/vosdroits/R11193'],
+      ['Échanger son permis de conduire (si besoin)', '', 'https://ants.gouv.fr'],
+      ['Première déclaration de revenus en France', '', 'https://www.impots.gouv.fr']
+    ]],
+    ['🩺', 'Santé', [
+      ['Trouver un médecin traitant', 'Puis le déclarer à l’Assurance Maladie : le médecin le fait en ligne.', 'https://annuairesante.ameli.fr'],
+      ['Trouver un dentiste', '', 'https://www.doctolib.fr'],
+      ['Repérer la pharmacie la plus proche', '', ''],
+      ['Récupérer son dossier médical et ses ordonnances', '', '']
+    ]],
+    ['📦', 'Déménagement', [
+      ['Comparer les déménageurs ou louer un utilitaire', '', ''],
+      ['Donner son préavis pour le logement actuel', '', ''],
+      ['Faire suivre son courrier', '', 'https://www.laposte.fr/demenagement-definitif'],
+      ['Faire les cartons et un inventaire', '', ''],
+      ['État des lieux d’entrée', 'Photos de chaque pièce, tout noter.', '']
+    ]],
+    ['🔌', 'Logement et abonnements', [
+      ['Assurance habitation', 'Obligatoire pour signer un bail.', ''],
+      ['Contrat d’électricité (et gaz)', 'Mise en service avant d’arriver.', ''],
+      ['Box internet', '', ''],
+      ['Forfait mobile français', '', '']
+    ]],
+    ['🛍️', 'Achats et équipement', [
+      ['Vêtements d’hiver', 'Les hivers sont froids à Strasbourg.', ''],
+      ['Meubles et électroménager', 'Leboncoin, Emmaüs, ressourceries.', 'https://www.leboncoin.fr'],
+      ['Literie, cuisine, linge de maison', '', ''],
+      ['Vélo et antivol', '', '']
+    ]],
+    ['🚋', 'Transports', [
+      ['Abonnement tram et bus (CTS)', '', 'https://www.cts-strasbourg.eu'],
+      ['Carte de réduction SNCF', '', 'https://www.sncf-connect.com']
+    ]],
+    ['🤝', 'Vie sociale et activités', [
+      ['Trouver un club de sport ou une activité', '', ''],
+      ['Rejoindre des groupes pour rencontrer du monde', 'Meetup, On Va Sortir, groupes d’expatriés.', 'https://www.meetup.com'],
+      ['Cours de français ou échange linguistique', '', ''],
+      ['Bénévolat, associations', '', 'https://www.jeveuxaider.gouv.fr'],
+      ['Carte de la médiathèque', '', 'https://www.mediatheques.strasbourg.eu']
+    ]]
+  ];
+
+  function taskDone(t) { return t.estado === 'Fait' || t.estado === 'Pas concerné'; }
+
+  function tasksOf(groupId) {
+    return state.tasks.filter(function (t) { return t.groupId === groupId; })
+      .sort(function (a, b) { return Number(a.position || 0) - Number(b.position || 0); });
+  }
+
+  function sortedGroups() {
+    return state.taskGroups.slice().sort(function (a, b) {
+      return Number(a.position || 0) - Number(b.position || 0);
+    });
+  }
+
+  function instHideDone() {
+    try { return localStorage.getItem(LS_INST_HIDE) === '1'; } catch (e) { return false; }
+  }
+
+  /** "Pas concerne" no cuenta: ni hecho ni por hacer. */
+  function progressOf(tasks) {
+    var counted = tasks.filter(function (t) { return t.estado !== 'Pas concerné'; });
+    var done = counted.filter(function (t) { return t.estado === 'Fait'; }).length;
+    return { done: done, total: counted.length,
+             pct: counted.length ? Math.round(done * 100 / counted.length) : 0 };
+  }
+
+  function shortDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + 'T00:00:00');
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function renderInstallation() {
+    $('inst-hide-done').checked = instHideDone();
+    renderInstSummary();
+    renderInstUpcoming();
+    renderInstGroups();
+  }
+
+  function renderInstSummary() {
+    var p = progressOf(state.tasks);
+    $('inst-summary').innerHTML = state.tasks.length
+      ? '<div class="inst-progress-top"><span><strong>' + p.done + ' / ' + p.total + '</strong> étapes faites</span>' +
+          '<span class="inst-pct">' + p.pct + ' %</span></div>' +
+        '<div class="progress"><span style="width:' + p.pct + '%"></span></div>'
+      : '';
+  }
+
+  /** Las fechas mas cercanas de lo que queda por hacer, lo vencido primero. */
+  function renderInstUpcoming() {
+    var hoy = today();
+    var rows = state.tasks.filter(function (t) { return t.fecha && !taskDone(t); })
+      .sort(function (a, b) { return a.fecha < b.fecha ? -1 : (a.fecha > b.fecha ? 1 : 0); })
+      .slice(0, 6);
+    if (!rows.length) { $('inst-upcoming').innerHTML = ''; return; }
+    $('inst-upcoming').innerHTML = '<div class="inst-upcoming">' +
+      '<div class="inst-upcoming-head">⏰ Prochaines échéances</div>' +
+      rows.map(function (t) {
+        var g = byId(state.taskGroups, t.groupId);
+        return '<button class="inst-due' + (t.fecha < hoy ? ' is-late' : '') + '" type="button" ' +
+            'data-inst-goto="' + esc(t.id) + '">' +
+          '<span class="inst-due-date">' + esc(shortDate(t.fecha)) + '</span>' +
+          '<span>' + esc((g && g.icon) || '📁') + '</span>' +
+          '<span class="inst-due-title">' + esc(String(t.titulo || '').trim() || 'Étape sans nom') + '</span>' +
+          (t.fecha < hoy ? '<span class="inst-due-late">en retard</span>' : '') +
+        '</button>';
+      }).join('') + '</div>';
+  }
+
+  function renderInstGroups() {
+    var box = $('inst-groups');
+    if (!state.taskGroups.length) {
+      box.innerHTML = '<p class="empty">Commence par <strong>Partir d’une liste toute faite</strong> ' +
+        '(papiers, santé, déménagement, abonnements, achats, transports, vie sociale), ' +
+        'ou crée tes propres catégories.</p>';
+      return;
+    }
+    var q = normKey(instQuery);
+    var hide = instHideDone();
+
+    box.innerHTML = sortedGroups().map(function (g) {
+      var all = tasksOf(g.id);
+      var rows = all.filter(function (t) {
+        if (hide && taskDone(t)) return false;
+        return !q || normKey(t.titulo + ' ' + t.notas).indexOf(q) >= 0;
+      });
+      if (q && !rows.length && normKey(g.name).indexOf(q) < 0) return '';
+      var p = progressOf(all);
+      var masquees = all.length - rows.length;
+
+      return '<details class="tgroup" data-tgid="' + esc(g.id) + '"' +
+          (instClosed[g.id] && !q ? '' : ' open') + '>' +
+        '<summary class="tgroup-head">' +
+          '<span class="tgroup-icon" data-tg-icon>' + esc(g.icon || '📁') + '</span>' +
+          '<span class="tgroup-name" data-tg-name>' + esc(String(g.name || '').trim() || 'Catégorie sans nom') + '</span>' +
+          '<span class="tgroup-meta" data-tg-meta>' + p.done + ' / ' + p.total + '</span>' +
+          '<span class="progress progress--mini"><span data-tg-bar style="width:' + p.pct + '%"></span></span>' +
+        '</summary>' +
+        '<div class="tgroup-body">' +
+          '<div class="tgroup-edit">' +
+            '<input class="input tgroup-edit-icon" data-tg="icon" value="' + esc(g.icon) + '" maxlength="8" aria-label="Emoji de la catégorie">' +
+            '<input class="input" data-tg="name" value="' + esc(g.name) + '" placeholder="Nom de la catégorie">' +
+            '<button class="btn btn--danger btn--sm" type="button" data-tg-del="1">Supprimer la catégorie</button>' +
+          '</div>' +
+          '<div class="table-wrap"><table class="grid tasks"><thead><tr>' +
+            '<th style="width:48px"><span class="sr-only">Fait</span></th>' +
+            '<th style="width:32%">Étape</th>' +
+            '<th style="width:15%">Statut</th>' +
+            '<th style="width:15%">Échéance</th>' +
+            '<th>Notes et lien</th>' +
+            '<th style="width:44px"><span class="sr-only">Actions</span></th>' +
+          '</tr></thead><tbody>' +
+          (rows.length ? rows.map(taskHtml).join('')
+            : '<tr><td colspan="6" data-label=""><p class="empty" style="margin:10px">' +
+              (masquees ? 'Tout est fait ici 🎉' : 'Aucune étape pour l’instant.') + '</p></td></tr>') +
+          '</tbody></table></div>' +
+          '<div class="table-foot">' +
+            '<button class="btn btn--sm" type="button" data-task-add="' + esc(g.id) + '">+ Ajouter une étape</button>' +
+            (masquees ? '<span class="count-hint">' + masquees + ' masquée' + (masquees === 1 ? '' : 's') + '</span>' : '') +
+          '</div>' +
+        '</div>' +
+      '</details>';
+    }).join('') || '<p class="empty">Aucune étape ne correspond à « ' + esc(instQuery.trim()) + ' ».</p>';
+
+    autoGrowAll(box);
+  }
+
+  function taskHtml(t) {
+    return '<tr data-taskid="' + esc(t.id) + '"' + (taskDone(t) ? ' class="is-done"' : '') + '>' +
+      '<td class="co-check-cell" data-label="Fait"><input type="checkbox" class="co-check" data-tdone="1"' +
+        (t.estado === 'Fait' ? ' checked' : '') + ' aria-label="Fait"></td>' +
+      '<td data-label="Étape"><textarea class="cell-input task-title" rows="1" data-tf="titulo" ' +
+        'placeholder="Ce qu’il faut faire">' + esc(t.titulo) + '</textarea></td>' +
+      '<td data-label="Statut">' + selectHtml(TASK_STATUTS, t.estado, 'estado', ' data-tsel="1"') + '</td>' +
+      '<td data-label="Échéance"><input class="cell-input" type="date" data-tf="fecha" value="' + esc(t.fecha) + '"></td>' +
+      '<td data-label="Notes">' +
+        '<textarea class="cell-input" rows="1" data-tf="notas" placeholder="Détails, documents à fournir…">' +
+          esc(t.notas) + '</textarea>' +
+        '<div class="cell-sub">' +
+          '<input class="cell-sub-input" data-tf="enlace" value="' + esc(t.enlace) +
+            '" placeholder="Lien (optionnel)" inputmode="url" spellcheck="false">' +
+          linkOutHtml(t.enlace) +
+        '</div>' +
+      '</td>' +
+      '<td class="cell-actions"><button class="row-del" type="button" data-task-del="1" ' +
+        'aria-label="Retirer cette étape">×</button></td>' +
+    '</tr>';
+  }
+
+  /** Despues de cambiar un estado: la fila, la cabecera del grupo y los totales, sin repintar todo. */
+  function refreshTaskRow(tr, t) {
+    if (instHideDone() && taskDone(t)) { renderInstallation(); return; }
+    tr.className = taskDone(t) ? 'is-done' : '';
+    var box = tr.querySelector('[data-tdone]');
+    if (box) box.checked = t.estado === 'Fait';
+    var sel = tr.querySelector('[data-tsel]');
+    if (sel) { sel.value = t.estado; sel.setAttribute('data-tone', toneOf(TASK_STATUTS, t.estado)); }
+    var det = tr.closest('details.tgroup');
+    if (det) {
+      var p = progressOf(tasksOf(t.groupId));
+      var meta = det.querySelector('[data-tg-meta]');
+      if (meta) meta.textContent = p.done + ' / ' + p.total;
+      var bar = det.querySelector('[data-tg-bar]');
+      if (bar) bar.style.width = p.pct + '%';
+    }
+    renderInstSummary();
+    renderInstUpcoming();
+  }
+
+  function taskFrom(target) {
+    var tr = target.closest && target.closest('tr[data-taskid]');
+    return tr ? { tr: tr, t: byId(state.tasks, tr.getAttribute('data-taskid')) } : null;
+  }
+
+  function groupFrom(target) {
+    var det = target.closest && target.closest('details.tgroup');
+    return det ? { det: det, g: byId(state.taskGroups, det.getAttribute('data-tgid')) } : null;
+  }
+
+  $('inst-groups').addEventListener('input', function (e) {
+    var field = e.target.getAttribute('data-tf');
+    if (field) {
+      var hit = taskFrom(e.target);
+      if (!hit || !hit.t) return;
+      hit.t[field] = e.target.value;
+      if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
+      if (field === 'enlace') refreshLinkOut(e.target);
+      if (field === 'fecha' || field === 'titulo') renderInstUpcoming();
+      enqueue('task:' + hit.t.id, 'upsertTask', hit.t);
+      return;
+    }
+    var gf = e.target.getAttribute('data-tg');
+    if (!gf) return;
+    var gh = groupFrom(e.target);
+    if (!gh || !gh.g) return;
+    gh.g[gf] = e.target.value;
+    var label = gh.det.querySelector(gf === 'icon' ? '[data-tg-icon]' : '[data-tg-name]');
+    if (label) label.textContent = gf === 'icon' ? (gh.g.icon || '📁')
+      : (String(gh.g.name || '').trim() || 'Catégorie sans nom');
+    enqueue('tgroup:' + gh.g.id, 'upsertTaskGroup', gh.g);
+  });
+
+  $('inst-groups').addEventListener('change', function (e) {
+    var hit = taskFrom(e.target);
+    if (!hit || !hit.t) return;
+    if (e.target.getAttribute('data-tsel')) hit.t.estado = e.target.value;
+    else if (e.target.getAttribute('data-tdone')) hit.t.estado = e.target.checked ? 'Fait' : '';
+    else return;
+    enqueue('task:' + hit.t.id, 'upsertTask', hit.t);
+    refreshTaskRow(hit.tr, hit.t);
+  });
+
+  $('inst-groups').addEventListener('click', function (e) {
+    var add = e.target.getAttribute('data-task-add');
+    if (add) return addTask(add);
+
+    if (e.target.getAttribute('data-task-del')) {
+      var hit = taskFrom(e.target);
+      if (!hit || !hit.t) return;
+      if (String(hit.t.titulo || '').trim() &&
+          !confirm('Retirer l’étape « ' + hit.t.titulo.trim() + ' » ?')) return;
+      state.tasks = state.tasks.filter(function (t) { return t !== hit.t; });
+      enqueue('task-del:' + hit.t.id, 'deleteTask', { id: hit.t.id });
+      return renderInstallation();
+    }
+
+    if (e.target.getAttribute('data-tg-del')) {
+      var gh = groupFrom(e.target);
+      if (!gh || !gh.g) return;
+      var n = tasksOf(gh.g.id).length;
+      if (!confirm('Supprimer la catégorie « ' + (gh.g.name || 'sans nom') + ' »' +
+          (n ? ' et ses ' + n + ' étape' + (n === 1 ? '' : 's') : '') + ' ?')) return;
+      state.taskGroups = state.taskGroups.filter(function (g) { return g !== gh.g; });
+      state.tasks = state.tasks.filter(function (t) { return t.groupId !== gh.g.id; });
+      enqueue('tgroup-del:' + gh.g.id, 'deleteTaskGroup', { id: gh.g.id });
+      renderInstallation();
+    }
+  });
+
+  // 'toggle' no burbujea: fase de captura, como en las questions.
+  $('inst-groups').addEventListener('toggle', function (e) {
+    var det = e.target.closest ? e.target.closest('details.tgroup') : null;
+    if (!det) return;
+    var id = det.getAttribute('data-tgid');
+    if (det.open) { delete instClosed[id]; autoGrowAll(det); } else instClosed[id] = true;
+  }, true);
+
+  function addTask(groupId) {
+    var row = {
+      id: uid(), profileId: state.profileId, groupId: groupId,
+      position: nextPosition(tasksOf(groupId)),
+      titulo: '', estado: '', fecha: '', notas: '', enlace: ''
+    };
+    state.tasks.push(row);
+    enqueue('task:' + row.id, 'upsertTask', row);
+    delete instClosed[groupId];
+    renderInstallation();
+    var input = $('inst-groups').querySelector('tr[data-taskid="' + cssEsc(row.id) + '"] [data-tf="titulo"]');
+    if (input) input.focus();
+  }
+
+  $('inst-add-group').addEventListener('click', function () {
+    var row = { id: uid(), profileId: state.profileId, position: nextPosition(state.taskGroups),
+                name: '', icon: '📁' };
+    state.taskGroups.push(row);
+    enqueue('tgroup:' + row.id, 'upsertTaskGroup', row);
+    instQuery = '';
+    $('inst-search').value = '';
+    renderInstallation();
+    var input = $('inst-groups').querySelector('[data-tgid="' + cssEsc(row.id) + '"] [data-tg="name"]');
+    if (input) { input.focus(); if (input.scrollIntoView) input.scrollIntoView({ block: 'center' }); }
+  });
+
+  $('inst-search').addEventListener('input', function (e) {
+    instQuery = e.target.value;
+    renderInstGroups();
+  });
+
+  $('inst-hide-done').addEventListener('change', function (e) {
+    try { localStorage.setItem(LS_INST_HIDE, e.target.checked ? '1' : ''); } catch (err) {}
+    renderInstGroups();
+  });
+
+  $('inst-upcoming').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-inst-goto]');
+    if (!b) return;
+    var t = byId(state.tasks, b.getAttribute('data-inst-goto'));
+    if (!t) return;
+    delete instClosed[t.groupId];
+    instQuery = '';
+    $('inst-search').value = '';
+    renderInstGroups();
+    var input = $('inst-groups').querySelector('tr[data-taskid="' + cssEsc(t.id) + '"] [data-tf="titulo"]');
+    if (input) {
+      if (input.scrollIntoView) input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      input.focus();
+    }
+  });
+
+  /** La lista toda hecha se fusiona por nombre: lanzarla dos veces no duplica nada. */
+  $('inst-seed').addEventListener('click', function () {
+    var newGroups = [];
+    var newTasks = [];
+    TASK_SEED.forEach(function (seed) {
+      var g = state.taskGroups.filter(function (r) { return normKey(r.name) === normKey(seed[1]); })[0];
+      if (!g) {
+        g = { id: uid(), profileId: state.profileId,
+              position: nextPosition(state.taskGroups.concat(newGroups)), name: seed[1], icon: seed[0] };
+        newGroups.push(g);
+      }
+      var mine = tasksOf(g.id).concat(newTasks.filter(function (t) { return t.groupId === g.id; }));
+      seed[2].forEach(function (s) {
+        if (mine.some(function (t) { return normKey(t.titulo) === normKey(s[0]); })) return;
+        var row = { id: uid(), profileId: state.profileId, groupId: g.id, position: nextPosition(mine),
+                    titulo: s[0], estado: '', fecha: '', notas: s[1], enlace: s[2] };
+        mine.push(row);
+        newTasks.push(row);
+      });
+    });
+    if (!newTasks.length && !newGroups.length) return alert('La liste toute faite est déjà là.');
+    if (!confirm('Ajouter ' + newGroups.length + ' catégorie(s) et ' + newTasks.length +
+        ' étape(s) toutes faites ? Tu pourras tout modifier ou retirer.')) return;
+
+    state.taskGroups = state.taskGroups.concat(newGroups);
+    state.tasks = state.tasks.concat(newTasks);
+    renderInstallation();
+
+    setSaveState('saving');
+    var send = newGroups.length ? api('importRows', { table: 'TaskGroups', rows: newGroups }) : Promise.resolve();
+    send.then(function () {
+      return newTasks.length ? api('importRows', { table: 'Tasks', rows: newTasks }) : null;
+    }).then(function () {
+      setSaveState('saved');
+    }).catch(function (err) {
+      setSaveState('error');
+      showBanner('app-error', 'La liste toute faite n’a pas pu être enregistrée : ' + err.message);
+    });
+  });
+
+  // =====================================================================
+  //  Volet Visites: los sitios que quiero ver
+  //  Retoma la app "Visites France": listas, un mapa donde se proponen
+  //  lugares (busqueda o clic), una ficha por lugar con foto, checklist y
+  //  notas, y un calendario. Aqui los datos van a la hoja, por perfil.
+  // =====================================================================
+
+  var VISIT_STATUTS = [
+    { value: 'À visiter', label: '📌 À visiter', tone: 'todo' },
+    { value: 'En cours', label: '⏳ En cours', tone: 'progress' },
+    { value: 'Visité', label: '✅ Visité', tone: 'good' }
+  ];
+  var FRANCE = [46.6, 1.9];
+  var DEFAULT_VISIT_ICON = '📍';
+  var MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août',
+                   'septembre', 'octobre', 'novembre', 'décembre'];
+  var DOW_FR = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
+
+  // Lista activa, filtro y vista: comodidades de este aparato, no datos.
+  var LS_VIS = 'estrasburgo.visites';
+  var vis = { list: 'all', hideVisited: false, view: 'map', sel: null, cal: null };
+  var visMap = null;
+  var visMarkers = {};
+  var visFitKey = '';
+  var visProposed = null;     // pin temporal de un lugar propuesto
+  var visProposedData = null;
+  var visResults = [];
+  var visReverseToken = 0;
+
+  (function loadVisPrefs() {
+    try {
+      var p = JSON.parse(localStorage.getItem(LS_VIS) || '{}');
+      vis.list = String(p.list || 'all');
+      vis.hideVisited = !!p.hideVisited;
+      vis.view = p.view === 'cal' ? 'cal' : 'map';
+    } catch (e) {}
+  })();
+
+  function saveVisPrefs() {
+    try {
+      localStorage.setItem(LS_VIS, JSON.stringify({ list: vis.list, hideVisited: vis.hideVisited, view: vis.view }));
+    } catch (e) {}
+  }
+
+  function isVisited(v) { return v.estado === 'Visité'; }
+
+  /** El emoji propio del lugar, y si no tiene, el de su lista: los pines se leen por grupos. */
+  function visitIcon(v) {
+    if (v.icono && v.icono !== DEFAULT_VISIT_ICON) return v.icono;
+    var l = byId(state.visitLists, v.listId);
+    return (l && l.icon) || DEFAULT_VISIT_ICON;
+  }
+
+  function visitTitle(v) { return String(v.titulo || '').trim() || 'Lieu sans nom'; }
+
+  function visibleVisits() {
+    return state.visits.filter(function (v) {
+      if (vis.list !== 'all' && v.listId !== vis.list) return false;
+      return !(vis.hideVisited && isVisited(v));
+    });
+  }
+
+  function visitTodos(v) {
+    try {
+      var a = JSON.parse(v.tareas || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+
+  function saveVisit(v) { enqueue('visit:' + v.id, 'upsertVisit', v); }
+
+  function frDate(iso) {
+    if (!iso) return '';
+    var p = String(iso).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
+  }
+
+  function renderVisites() {
+    if (vis.list !== 'all' && !byId(state.visitLists, vis.list)) vis.list = 'all';
+    if (vis.sel && !byId(state.visits, vis.sel)) vis.sel = null;
+    $('vis-hide-visited').checked = vis.hideVisited;
+    renderVisitLists();
+    renderVisitPlaces();
+    showVisView(vis.view, true);
+    renderVisitDrawer();
+  }
+
+  function renderVisitLists() {
+    var items = [{ id: 'all', icon: '🌐', name: 'Tous les lieux', n: state.visits.length, all: true }]
+      .concat(state.visitLists.map(function (l) {
+        return { id: l.id, icon: l.icon || '📁', name: l.name || 'Liste sans nom',
+                 n: state.visits.filter(function (v) { return v.listId === l.id; }).length };
+      }));
+    $('vis-lists').innerHTML = items.map(function (it) {
+      return '<div class="vis-item' + (vis.list === it.id ? ' is-on' : '') + '" role="button" tabindex="0" ' +
+          'data-vis-list="' + esc(it.id) + '">' +
+        '<span class="vis-item-icon">' + esc(it.icon) + '</span>' +
+        '<span class="vis-item-name">' + esc(it.name) + '</span>' +
+        '<span class="vis-badge">' + it.n + '</span>' +
+        (it.all ? '' :
+          '<button class="vis-mini" type="button" data-vis-list-edit="' + esc(it.id) + '" title="Renommer la liste" aria-label="Renommer la liste">✎</button>' +
+          '<button class="vis-mini" type="button" data-vis-list-del="' + esc(it.id) + '" title="Supprimer la liste" aria-label="Supprimer la liste">×</button>') +
+      '</div>';
+    }).join('');
+  }
+
+  function renderVisitPlaces() {
+    var rows = visibleVisits();
+    $('vis-count').textContent = rows.length ? String(rows.length) : '';
+    $('vis-places').innerHTML = rows.length ? rows.map(function (v) {
+      return '<button class="vis-item' + (vis.sel === v.id ? ' is-on' : '') + '" type="button" ' +
+          'data-vis-open="' + esc(v.id) + '">' +
+        '<span class="vis-item-icon">' + esc(visitIcon(v)) + '</span>' +
+        '<span class="vis-item-name">' + esc(visitTitle(v)) + '</span>' +
+        (v.fecha ? '<span class="vis-date">' + esc(frDate(v.fecha)) + '</span>' : '') +
+        (isVisited(v) ? '<span class="vis-done" title="Visité">✓</span>' : '') +
+      '</button>';
+    }).join('') : '<p class="drafts-none">' + (state.visits.length
+      ? 'Aucun lieu dans cette vue.'
+      : 'Aucun lieu pour l’instant : cherche un endroit ou clique sur la carte.') + '</p>';
+  }
+
+  /** La carta solo se crea y se mide con el volet a la vista: oculta mide 0. */
+  function visPaneShown() {
+    var el = $('vis-map');
+    return !!(el && el.offsetWidth);
+  }
+
+  function showVisView(view, silent) {
+    vis.view = view === 'cal' ? 'cal' : 'map';
+    $('vis-map-wrap').hidden = vis.view !== 'map';
+    $('vis-cal').hidden = vis.view !== 'cal';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-vis-view]'), function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-vis-view') === vis.view);
+    });
+    if (vis.view === 'map') {
+      if (visPaneShown()) { initVisitMap(); syncVisitMarkers(); }
+    } else {
+      renderVisitCalendar();
+    }
+    if (!silent) saveVisPrefs();
+  }
+
+  function initVisitMap() {
+    if (visMap) {
+      setTimeout(function () { if (visMap) visMap.invalidateSize(); }, 60);
+      return;
+    }
+    if (typeof L === 'undefined') {
+      $('vis-map').innerHTML = '<p class="empty" style="margin:16px">La carte n’a pas pu se charger ' +
+        '(pas de connexion ?). Tes lieux restent dans la liste.</p>';
+      return;
+    }
+    visMap = L.map($('vis-map')).setView(FRANCE, 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(visMap);
+    visMap.on('click', function (e) {
+      // Con un lugar propuesto abierto, el primer clic solo lo descarta.
+      if (visProposed && visProposed.isPopupOpen()) { removeProposed(); return; }
+      proposeVisitAt(e.latlng.lat, e.latlng.lng);
+    });
+    setTimeout(function () { if (visMap) visMap.invalidateSize(); }, 60);
+  }
+
+  function syncVisitMarkers() {
+    if (!visMap) return;
+    Object.keys(visMarkers).forEach(function (id) { visMap.removeLayer(visMarkers[id]); });
+    visMarkers = {};
+
+    var pts = [];
+    visibleVisits().forEach(function (v) {
+      if (!hasPoint(v)) return;
+      var pos = [Number(v.lat), Number(v.lon)];
+      pts.push(pos);
+      var mk = L.marker(pos, {
+        icon: L.divIcon({
+          className: 'vis-marker' + (isVisited(v) ? ' is-visited' : '') + (vis.sel === v.id ? ' is-sel' : ''),
+          html: '<span>' + esc(visitIcon(v)) + '</span>',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18]
+        }),
+        zIndexOffset: vis.sel === v.id ? 1000 : 0
+      }).addTo(visMap);
+      if (mk.bindTooltip) mk.bindTooltip(visitTitle(v), { direction: 'top', offset: [0, -16] });
+      mk.on('click', function () { openVisit(v.id, false); });
+      visMarkers[v.id] = mk;
+    });
+
+    // Solo se encuadra cuando cambia el conjunto de lugares a la vista.
+    var key = pts.map(function (p) { return p.join(','); }).sort().join('|');
+    if (key !== visFitKey) {
+      visFitKey = key;
+      if (pts.length === 1) visMap.setView(pts[0], 13);
+      else if (pts.length > 1) visMap.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
+    }
+  }
+
+  // ---------------------------------------------- proponer un lugar
+
+  function removeProposed() {
+    if (visProposed && visMap) visMap.removeLayer(visProposed);
+    visProposed = null;
+    visProposedData = null;
+    visReverseToken++;   // descarta una geocodificacion inversa en curso
+  }
+
+  function proposedHtml(r) {
+    return '<div class="vis-pop">' +
+      '<div class="vis-pop-title">' + esc(r.label) + '</div>' +
+      '<div class="vis-pop-sub">' + esc(r.sub) + '</div>' +
+      '<button class="btn btn--primary btn--sm" type="button" data-vis-add-proposed="1">+ Ajouter à mes lieux</button>' +
+    '</div>';
+  }
+
+  /** El boton vive dentro del popup de Leaflet: se engancha cada vez que se pinta. */
+  function bindProposedButton() {
+    var pop = visProposed && visProposed.getPopup && visProposed.getPopup();
+    var el = pop && pop.getElement && pop.getElement();
+    var b = el && el.querySelector('[data-vis-add-proposed]');
+    if (b) b.onclick = addProposedVisit;
+  }
+
+  function showProposed(r) {
+    removeProposed();
+    visProposedData = r;
+    visProposed = L.marker([r.lat, r.lng], {
+      icon: L.divIcon({ className: 'vis-proposed', html: '<span></span>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+      zIndexOffset: 2000
+    }).addTo(visMap);
+    visProposed.bindPopup(proposedHtml(r)).openPopup();
+    bindProposedButton();
+  }
+
+  function proposeVisitAt(lat, lng) {
+    var coords = lat.toFixed(5) + ', ' + lng.toFixed(5);
+    showProposed({ lat: lat, lng: lng, label: 'Nouveau lieu', sub: coords });
+    var token = ++visReverseToken;
+    reverseGeocode(lat, lng).then(function (name) {
+      if (!name || !visProposed || token !== visReverseToken) return;
+      visProposedData = { lat: lat, lng: lng, label: name, sub: coords };
+      visProposed.setPopupContent(proposedHtml(visProposedData));
+      bindProposedButton();
+    });
+  }
+
+  function addProposedVisit() {
+    if (!visProposedData) return;
+    var r = visProposedData;
+    removeProposed();
+    createVisitAt(r.lat, r.lng, r.label === 'Nouveau lieu' ? '' : r.label);
+  }
+
+  function photonLabel(p) {
+    var street = [p.street, p.housenumber].filter(Boolean).join(' ');
+    return {
+      label: p.name || street || p.city || p.county || p.state || p.country || '',
+      sub: [p.name ? street : null, p.city || p.county, p.state, p.country].filter(Boolean).join(', ')
+    };
+  }
+
+  function reverseGeocode(lat, lng) {
+    return fetch('https://photon.komoot.io/reverse?limit=1&lat=' + lat + '&lon=' + lng)
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) {
+        var f = (d.features || [])[0];
+        return f ? (photonLabel(f.properties).label || null) : null;
+      })
+      .catch(function () { return null; });
+  }
+
+  /** Photon prioriza lo cercano al centro del mapa; Nominatim, de reserva, conoce mejor las direcciones. */
+  function searchPlaces(query) {
+    var c = visMap ? visMap.getCenter() : { lat: STRASBOURG[0], lng: STRASBOURG[1] };
+    var url = 'https://photon.komoot.io/api/?limit=6&lat=' + c.lat.toFixed(4) + '&lon=' + c.lng.toFixed(4) +
+      '&q=' + encodeURIComponent(query);
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      return (d.features || []).map(function (f) {
+        var l = photonLabel(f.properties);
+        var e = f.properties.extent;   // [oeste, norte, este, sur]
+        return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], label: l.label, sub: l.sub,
+                 bounds: e ? [[e[3], e[0]], [e[1], e[2]]] : null };
+      }).filter(function (r) { return r.label; });
+    }).then(function (list) {
+      if (list.length) return list;
+      return fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr&q=' +
+          encodeURIComponent(query), { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (rows) {
+          return rows.map(function (r) {
+            var parts = String(r.display_name || '').split(',');
+            var b = r.boundingbox;   // [sur, norte, oeste, este]
+            return { lat: Number(r.lat), lng: Number(r.lon), label: r.name || parts[0].trim(),
+                     sub: parts.slice(1).join(',').trim(),
+                     bounds: b ? [[+b[0], +b[2]], [+b[1], +b[3]]] : null };
+          });
+        });
+    });
+  }
+
+  function showVisResults(html) {
+    $('vis-results').innerHTML = html;
+    $('vis-results').hidden = !html;
+  }
+
+  $('vis-search-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = $('vis-search').value.trim();
+    if (q.length < 3) return showVisResults('<p class="vis-results-msg">Écris au moins 3 caractères.</p>');
+    showVisResults('<p class="vis-results-msg">Recherche…</p>');
+    searchPlaces(q).then(function (list) {
+      visResults = list;
+      showVisResults(list.length ? list.map(function (r, i) {
+        return '<button class="vis-result" type="button" data-vis-result="' + i + '">' +
+          '<span class="vis-result-title">' + esc(r.label) + '</span>' +
+          '<span class="vis-result-sub">' + esc(r.sub) + '</span></button>';
+      }).join('') : '<p class="vis-results-msg">Aucun résultat. Essaie avec la ville, ou rapproche la carte de la zone.</p>');
+    }).catch(function (err) {
+      showVisResults('<p class="vis-results-msg">La recherche n’a pas répondu (' + esc(err.message) + ').</p>');
+    });
+  });
+
+  $('vis-results').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-vis-result]');
+    if (!b) return;
+    var r = visResults[Number(b.getAttribute('data-vis-result'))];
+    if (!r) return;
+    showVisResults('');
+    if (vis.view !== 'map') showVisView('map');
+    if (!visMap) return;
+    showProposed(r);
+    var span = r.bounds ? Math.max(r.bounds[1][0] - r.bounds[0][0], r.bounds[1][1] - r.bounds[0][1]) : 0;
+    if (span > 0.02) visMap.fitBounds(r.bounds, { maxZoom: 16, padding: [40, 40] });
+    else visMap.setView([r.lat, r.lng], 16);
+  });
+
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && !e.target.closest('.vis-search')) showVisResults('');
+  });
+
+  // ---------------------------------------------- crear, abrir, editar
+
+  function createVisitAt(lat, lng, title) {
+    // Siempre tiene que haber una lista donde ponerlo.
+    if (!state.visitLists.length) {
+      var l = { id: uid(), profileId: state.profileId, position: 10, name: 'Mes lieux', icon: '📁' };
+      state.visitLists.push(l);
+      enqueue('vlist:' + l.id, 'upsertVisitList', l);
+    }
+    var row = {
+      id: uid(), profileId: state.profileId,
+      listId: vis.list === 'all' ? state.visitLists[0].id : vis.list,
+      position: nextPosition(state.visits),
+      titulo: title || '', icono: '', lat: round6(lat), lon: round6(lng),
+      estado: 'À visiter', fecha: '', portada: '', notas: '', tareas: '[]'
+    };
+    state.visits.push(row);
+    saveVisit(row);
+    renderVisitLists();
+    openVisit(row.id, false);
+    autoCover(row.id, false);   // la foto llega unos segundos despues
+    if (!title) {
+      var input = $('vis-drawer').querySelector('[data-vf="titulo"]');
+      if (input) input.focus();
+    }
+  }
+
+  function openVisit(id, pan) {
+    var v = byId(state.visits, id);
+    if (!v) return;
+    vis.sel = id;
+    renderVisitDrawer();
+    renderVisitPlaces();
+    if (vis.view === 'map') syncVisitMarkers();
+    if (pan !== false && visMap && hasPoint(v) && vis.view === 'map') {
+      visMap.setView([Number(v.lat), Number(v.lon)], Math.max(visMap.getZoom(), 13), { animate: false });
+      // En escritorio la ficha tapa la mitad derecha: el lugar se corre a la izquierda.
+      if (window.innerWidth > 760) visMap.panBy([190, 0], { animate: false });
+    }
+  }
+
+  function closeVisit() {
+    vis.sel = null;
+    renderVisitDrawer();
+    renderVisitPlaces();
+    if (vis.view === 'map') syncVisitMarkers();
+  }
+
+  function renderVisitDrawer() {
+    var box = $('vis-drawer');
+    var v = byId(state.visits, vis.sel);
+    if (!v) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+
+    var listOptions = state.visitLists.map(function (l) {
+      return '<option value="' + esc(l.id) + '"' + (l.id === v.listId ? ' selected' : '') + '>' +
+        esc((l.icon || '📁') + ' ' + (l.name || 'Liste sans nom')) + '</option>';
+    }).join('');
+    var todos = visitTodos(v);
+    var mapsUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v.lat + ',' + v.lon);
+
+    box.innerHTML =
+      '<div class="vd-cover' + (v.portada ? '' : ' is-empty') + '"' +
+          (v.portada ? ' style="background-image:url(&quot;' + esc(v.portada) + '&quot;)"' : '') + '>' +
+        '<div class="vd-actions">' +
+          '<button class="vd-btn" type="button" data-vd="autocover" title="Chercher une photo du lieu">🔎</button>' +
+          '<button class="vd-btn" type="button" data-vd="cover" title="Changer la photo (adresse d’une image)">🖼️</button>' +
+          '<button class="vd-btn" type="button" data-vd="delete" title="Supprimer ce lieu">🗑️</button>' +
+          '<button class="vd-btn" type="button" data-vd="close" title="Fermer" aria-label="Fermer">×</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="vd-body">' +
+        '<button class="vd-icon" type="button" data-vd="emoji" title="Changer l’emoji">' + esc(visitIcon(v)) + '</button>' +
+        '<p class="vd-status" data-vd-status></p>' +
+        '<input class="vd-title" data-vf="titulo" value="' + esc(v.titulo) + '" placeholder="Sans titre">' +
+        '<div class="vd-props">' +
+          '<span class="vd-label">Liste</span>' +
+          '<select class="cell-select" data-vf="listId">' + listOptions + '</select>' +
+          '<span class="vd-label">Statut</span>' +
+          selectHtml(VISIT_STATUTS, v.estado || 'À visiter', 'estado', ' data-vf="estado"') +
+          '<span class="vd-label">Date</span>' +
+          '<input class="cell-input" type="date" data-vf="fecha" value="' + esc(v.fecha) + '">' +
+          '<span class="vd-label">Lieu</span>' +
+          '<span class="vd-coords">' + (hasPoint(v) ? esc(v.lat + ', ' + v.lon) +
+            ' · <a href="' + esc(mapsUrl) + '" target="_blank" rel="noopener">Itinéraire ↗</a>' : '—') + '</span>' +
+        '</div>' +
+        '<h4 class="vd-h">Checklist</h4>' +
+        '<div class="vd-todos">' + todos.map(function (t, i) {
+          return '<div class="vd-todo' + (t.done ? ' is-done' : '') + '">' +
+            '<input type="checkbox" class="co-check" data-vtodo-done="' + i + '"' + (t.done ? ' checked' : '') +
+              ' aria-label="Fait">' +
+            '<input class="cell-input" data-vtodo="' + i + '" value="' + esc(t.text) + '" placeholder="Une tâche…">' +
+            '<button class="row-del" type="button" data-vtodo-del="' + i + '" aria-label="Retirer cette tâche">×</button>' +
+          '</div>';
+        }).join('') + '</div>' +
+        '<button class="btn btn--ghost btn--sm" type="button" data-vd="todo-add">+ Ajouter une tâche</button>' +
+        '<h4 class="vd-h">Notes</h4>' +
+        '<textarea class="input vd-notes" data-vf="notas" rows="6" ' +
+          'placeholder="Horaires, prix, avis, liens…">' + esc(v.notas) + '</textarea>' +
+      '</div>';
+  }
+
+  function drawerVisit() { return byId(state.visits, vis.sel); }
+
+  function setVisitTodos(v, todos) {
+    v.tareas = JSON.stringify(todos);
+    saveVisit(v);
+  }
+
+  function refreshVisitViews() {
+    renderVisitLists();
+    renderVisitPlaces();
+    if (vis.view === 'map') syncVisitMarkers(); else renderVisitCalendar();
+  }
+
+  $('vis-drawer').addEventListener('input', function (e) {
+    var v = drawerVisit();
+    if (!v) return;
+    var field = e.target.getAttribute('data-vf');
+    if (field && e.target.tagName !== 'SELECT') {
+      v[field] = e.target.value;
+      saveVisit(v);
+      if (field === 'titulo') {
+        renderVisitPlaces();
+        if (visMarkers[v.id] && visMarkers[v.id].setTooltipContent) visMarkers[v.id].setTooltipContent(visitTitle(v));
+      }
+      if (field === 'fecha') { renderVisitPlaces(); if (vis.view === 'cal') renderVisitCalendar(); }
+      return;
+    }
+    var ti = e.target.getAttribute('data-vtodo');
+    if (ti !== null && ti !== undefined && e.target.type !== 'checkbox') {
+      var todos = visitTodos(v);
+      if (!todos[ti]) return;
+      todos[ti].text = e.target.value;
+      setVisitTodos(v, todos);
+    }
+  });
+
+  $('vis-drawer').addEventListener('change', function (e) {
+    var v = drawerVisit();
+    if (!v) return;
+    var field = e.target.getAttribute('data-vf');
+    if (field && e.target.tagName === 'SELECT') {
+      v[field] = e.target.value;
+      saveVisit(v);
+      if (field === 'estado') e.target.setAttribute('data-tone', toneOf(VISIT_STATUTS, v.estado));
+      var icon = $('vis-drawer').querySelector('[data-vd="emoji"]');
+      if (icon) icon.textContent = visitIcon(v);
+      return refreshVisitViews();
+    }
+    var di = e.target.getAttribute('data-vtodo-done');
+    if (di === null || di === undefined) return;
+    var todos = visitTodos(v);
+    if (!todos[di]) return;
+    todos[di].done = e.target.checked;
+    setVisitTodos(v, todos);
+    var row = e.target.closest('.vd-todo');
+    if (row) row.classList.toggle('is-done', e.target.checked);
+  });
+
+  $('vis-drawer').addEventListener('click', function (e) {
+    var v = drawerVisit();
+    if (!v) return;
+
+    var del = e.target.getAttribute('data-vtodo-del');
+    if (del !== null && del !== undefined) {
+      var t = visitTodos(v);
+      t.splice(Number(del), 1);
+      setVisitTodos(v, t);
+      return renderVisitDrawer();
+    }
+
+    var b = e.target.closest('[data-vd]');
+    if (!b) return;
+    var act = b.getAttribute('data-vd');
+
+    if (act === 'close') return closeVisit();
+
+    if (act === 'delete') {
+      if (!confirm('Supprimer « ' + visitTitle(v) + ' » et sa fiche ?')) return;
+      state.visits = state.visits.filter(function (r) { return r !== v; });
+      enqueue('visit-del:' + v.id, 'deleteVisit', { id: v.id });
+      vis.sel = null;
+      renderVisitDrawer();
+      return refreshVisitViews();
+    }
+
+    if (act === 'emoji') {
+      var ic = prompt('Emoji du lieu (vide = celui de sa liste) :', v.icono || '');
+      if (ic === null) return;
+      v.icono = ic.trim();
+      saveVisit(v);
+      b.textContent = visitIcon(v);
+      return refreshVisitViews();
+    }
+
+    if (act === 'cover') {
+      var url = prompt('Adresse de l’image (clic droit sur une photo → « Copier l’adresse de l’image ») :', v.portada || '');
+      if (url === null) return;
+      v.portada = url.trim();
+      saveVisit(v);
+      return renderVisitDrawer();
+    }
+
+    if (act === 'autocover') return autoCover(v.id, true);
+
+    if (act === 'todo-add') {
+      var todos = visitTodos(v);
+      todos.push({ text: '', done: false });
+      setVisitTodos(v, todos);
+      renderVisitDrawer();
+      var inputs = $('vis-drawer').querySelectorAll('[data-vtodo]');
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && vis.sel && $('modal').hidden && $('veh-modal').hidden && $('home-modal').hidden) {
+      closeVisit();
+    }
+  });
+
+  // ---------------------------------------------- la lista lateral
+
+  function visitListClick(e) {
+    var edit = e.target.closest('[data-vis-list-edit]');
+    if (edit) {
+      var l = byId(state.visitLists, edit.getAttribute('data-vis-list-edit'));
+      if (!l) return;
+      var name = prompt('Nom de la liste :', l.name || '');
+      if (name === null) return;
+      var icon = prompt('Emoji de la liste :', l.icon || '📁');
+      l.name = name.trim() || l.name;
+      if (icon !== null) l.icon = icon.trim() || '📁';
+      enqueue('vlist:' + l.id, 'upsertVisitList', l);
+      renderVisitDrawer();
+      return refreshVisitViews();
+    }
+
+    var del = e.target.closest('[data-vis-list-del]');
+    if (del) {
+      var dl = byId(state.visitLists, del.getAttribute('data-vis-list-del'));
+      if (!dl) return;
+      var gone = state.visits.filter(function (v) { return v.listId === dl.id; });
+      if (!confirm('Supprimer la liste « ' + (dl.name || 'sans nom') + ' »' +
+          (gone.length ? ' et ses ' + gone.length + ' lieu' + (gone.length === 1 ? '' : 'x') : '') + ' ?')) return;
+      state.visitLists = state.visitLists.filter(function (r) { return r !== dl; });
+      state.visits = state.visits.filter(function (v) { return v.listId !== dl.id; });
+      enqueue('vlist-del:' + dl.id, 'deleteVisitList', { id: dl.id });
+      if (vis.list === dl.id) vis.list = 'all';
+      saveVisPrefs();
+      return renderVisites();
+    }
+
+    var item = e.target.closest('[data-vis-list]');
+    if (!item) return;
+    vis.list = item.getAttribute('data-vis-list');
+    saveVisPrefs();
+    refreshVisitViews();
+  }
+
+  $('vis-lists').addEventListener('click', visitListClick);
+  $('vis-lists').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); visitListClick(e); }
+  });
+
+  $('vis-places').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-vis-open]');
+    if (b) openVisit(b.getAttribute('data-vis-open'));
+  });
+
+  $('vis-add-list').addEventListener('click', function () {
+    var name = prompt('Nom de la nouvelle liste :');
+    if (!name || !name.trim()) return;
+    var icon = prompt('Emoji de la liste :', '📁');
+    var l = { id: uid(), profileId: state.profileId, position: nextPosition(state.visitLists),
+              name: name.trim(), icon: (icon && icon.trim()) || '📁' };
+    state.visitLists.push(l);
+    enqueue('vlist:' + l.id, 'upsertVisitList', l);
+    vis.list = l.id;
+    saveVisPrefs();
+    refreshVisitViews();
+  });
+
+  $('vis-hide-visited').addEventListener('change', function (e) {
+    vis.hideVisited = e.target.checked;
+    saveVisPrefs();
+    refreshVisitViews();
+  });
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-vis-view]');
+    if (b) showVisView(b.getAttribute('data-vis-view'));
+  });
+
+  // ---------------------------------------------- el calendario
+
+  function renderVisitCalendar() {
+    if (!vis.cal) { var n = new Date(); vis.cal = { y: n.getFullYear(), m: n.getMonth() }; }
+    var y = vis.cal.y, m = vis.cal.m;
+    var dated = visibleVisits().filter(function (v) { return v.fecha; });
+    var byDate = {};
+    dated.forEach(function (v) { (byDate[v.fecha] = byDate[v.fecha] || []).push(v); });
+
+    var offset = (new Date(y, m, 1).getDay() + 6) % 7;   // de lunes a domingo
+    var days = new Date(y, m + 1, 0).getDate();
+    var cells = Math.ceil((offset + days) / 7) * 7;
+    var hoy = today();
+
+    var html = DOW_FR.map(function (d) { return '<div class="vis-dow">' + d + '</div>'; }).join('');
+    for (var i = 0; i < cells; i++) {
+      var d = new Date(y, m, 1 - offset + i);
+      var key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+      html += '<div class="vis-day' + (d.getMonth() !== m ? ' is-other' : '') + (key === hoy ? ' is-today' : '') + '">' +
+        '<span class="vis-daynum">' + d.getDate() + '</span>' +
+        (byDate[key] || []).map(function (v) {
+          return '<button class="vis-chip is-' + toneOf(VISIT_STATUTS, v.estado) + '" type="button" ' +
+              'data-vis-open="' + esc(v.id) + '" title="' + esc(visitTitle(v)) + '">' +
+            '<span>' + esc(visitIcon(v)) + '</span><span class="vis-chip-label">' + esc(visitTitle(v)) + '</span></button>';
+        }).join('') +
+      '</div>';
+    }
+    $('vis-cal-grid').innerHTML = html;
+
+    var prefix = y + '-' + pad(m + 1);
+    var month = dated.filter(function (v) { return v.fecha.indexOf(prefix) === 0; })
+      .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+    $('vis-cal-month').textContent = MONTHS_FR[m] + ' ' + y;
+    $('vis-cal-count').textContent = month.length
+      ? month.length + (month.length === 1 ? ' lieu avec une date' : ' lieux avec une date') : '';
+    $('vis-cal-agenda').innerHTML = month.length ? month.map(function (v) {
+      return '<button class="vis-agenda-row" type="button" data-vis-open="' + esc(v.id) + '">' +
+        '<span class="vis-agenda-date">' + esc(shortDate(v.fecha)) + '</span>' +
+        '<span>' + esc(visitIcon(v)) + '</span>' +
+        '<span class="vis-agenda-title">' + esc(visitTitle(v)) + '</span>' +
+        '<span class="count-hint">' + esc(v.estado || '') + '</span></button>';
+    }).join('') : '<p class="drafts-none">Aucun lieu avec une date ce mois-ci. La date se met dans la fiche du lieu.</p>';
+  }
+
+  $('vis-cal').addEventListener('click', function (e) {
+    var open = e.target.closest('[data-vis-open]');
+    if (open) return openVisit(open.getAttribute('data-vis-open'), false);
+    var shift = e.target.closest('[data-cal-shift]');
+    if (shift) {
+      var d = new Date(vis.cal.y, vis.cal.m + Number(shift.getAttribute('data-cal-shift')), 1);
+      vis.cal = { y: d.getFullYear(), m: d.getMonth() };
+      return renderVisitCalendar();
+    }
+    if (e.target.closest('[data-cal-today]')) {
+      vis.cal = null;
+      renderVisitCalendar();
+    }
+  });
+
+  // ---------------------------------------------- foto automatica
+  // Dos fuentes libres y sin clave: el articulo de Wikipedia que coincide con
+  // el nombre (si esta geolocalizado cerca del punto, para no coger un
+  // homonimo), y si no, la foto de Commons mas cercana al pin.
+
+  var MAX_ARTICLE_KM = 20;
+  var NOT_A_PHOTO = /(\.svgs?|\.tiff?|\.pdf)$|\b(logo|blason|coat[_ ]of[_ ]arms|carte|map|plan|diagram|schema|iss\d+|sts\d+|satellite|landsat|sentinel|astronaut|view of earth)\b/i;
+
+  function distanceKm(aLat, aLng, bLat, bLng) {
+    var R = 6371, rad = function (d) { return d * Math.PI / 180; };
+    var dLat = rad(bLat - aLat), dLng = rad(bLng - aLng);
+    var h = Math.pow(Math.sin(dLat / 2), 2) +
+            Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.pow(Math.sin(dLng / 2), 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function wikiPages(url) {
+    return fetch(url).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+      var pages = (d.query || {}).pages || {};
+      return Object.keys(pages).map(function (k) { return pages[k]; })
+        .sort(function (a, b) { return (a.index || 99) - (b.index || 99); });
+    }).catch(function () { return []; });
+  }
+
+  function imageFromWikipedia(title, lat, lng) {
+    return ['fr', 'en'].reduce(function (chain, wiki) {
+      return chain.then(function (found) {
+        if (found) return found;
+        return wikiPages('https://' + wiki + '.wikipedia.org/w/api.php?action=query&format=json&origin=*' +
+            '&generator=search&gsrlimit=3&prop=pageimages%7Ccoordinates&piprop=thumbnail&pithumbsize=1000' +
+            '&gsrsearch=' + encodeURIComponent(title)).then(function (pages) {
+          var hit = pages.filter(function (p) {
+            return p.thumbnail && p.coordinates && p.coordinates.length &&
+              distanceKm(lat, lng, p.coordinates[0].lat, p.coordinates[0].lon) < MAX_ARTICLE_KM;
+          })[0];
+          return hit ? hit.thumbnail.source : null;
+        });
+      });
+    }, Promise.resolve(null));
+  }
+
+  function imageFromCommons(lat, lng) {
+    return [400, 2000].reduce(function (chain, radius) {
+      return chain.then(function (found) {
+        if (found) return found;
+        return wikiPages('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*' +
+            '&generator=geosearch&ggsnamespace=6&ggslimit=10&ggsradius=' + radius +
+            '&ggscoord=' + lat + '%7C' + lng + '&prop=imageinfo&iiprop=url&iiurlwidth=1000').then(function (pages) {
+          var hit = pages.filter(function (p) {
+            return p.imageinfo && p.imageinfo[0] && p.imageinfo[0].thumburl && !NOT_A_PHOTO.test(p.title);
+          })[0];
+          return hit ? hit.imageinfo[0].thumburl : null;
+        });
+      });
+    }, Promise.resolve(null));
+  }
+
+  /** El lugar puede haber cambiado mientras tanto (borrado, otra ficha): se rebusca por id. */
+  function autoCover(id, notify) {
+    var v = byId(state.visits, id);
+    if (!v || !hasPoint(v)) return;
+    var status = function (msg) {
+      var el = vis.sel === id && $('vis-drawer').querySelector('[data-vd-status]');
+      if (el) el.textContent = msg;
+    };
+    if (notify) status('Recherche d’une photo du lieu…');
+    var lat = Number(v.lat), lng = Number(v.lon);
+    var named = String(v.titulo || '').trim() ? imageFromWikipedia(v.titulo, lat, lng) : Promise.resolve(null);
+    named.then(function (url) { return url || imageFromCommons(lat, lng); }).then(function (url) {
+      var now = byId(state.visits, id);
+      if (!now) return;
+      if (!url) { if (notify) status('Aucune photo trouvée pour ce lieu.'); return; }
+      now.portada = url;
+      saveVisit(now);
+      if (vis.sel === id) renderVisitDrawer();
+    });
+  }
+
+  // ---------------------------------------------- importar de la app Visites
+  // El JSON que exporta « Datos y sincronización → Exportar JSON »:
+  // { lists: [{ id, name, icon }], pois: [{ id, listId, title, icon, lat, lng,
+  //   status, date, cover, notes, todos }] }. Los ids se renuevan: los de alla
+  // ('1', 'poi_...') chocarian entre perfiles de la misma hoja.
+
+  var VISITES_STATUS = { 'Por Visitar': 'À visiter', 'En Progreso': 'En cours', 'Visitado': 'Visité' };
+
+  $('vis-import').addEventListener('click', function () { $('vis-import-file').click(); });
+
+  $('vis-import-file').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data;
+      try { data = JSON.parse(reader.result); } catch (err) {
+        e.target.value = '';
+        return alert('Ce fichier n’est pas un JSON valide : ' + err.message);
+      }
+      e.target.value = '';
+      importVisites(data || {});
+    };
+    reader.readAsText(file);
+  });
+
+  function importVisites(data) {
+    var lists = Array.isArray(data.lists) ? data.lists : [];
+    var pois = Array.isArray(data.pois) ? data.pois : [];
+    if (!pois.length && !lists.length) return alert('Aucune liste ni aucun lieu dans ce fichier.');
+
+    var newLists = [];
+    var listMap = {};
+    var allLists = function () { return state.visitLists.concat(newLists); };
+    lists.forEach(function (l) {
+      var same = allLists().filter(function (r) { return normKey(r.name) === normKey(l.name); })[0];
+      if (same) { listMap[String(l.id)] = same.id; return; }
+      var row = { id: uid(), profileId: state.profileId, position: nextPosition(allLists()),
+                  name: String(l.name || 'Liste'), icon: String(l.icon || '📁') };
+      newLists.push(row);
+      listMap[String(l.id)] = row.id;
+    });
+
+    var newVisits = [];
+    var skipped = 0;
+    pois.forEach(function (p) {
+      var lat = Number(p.lat), lng = Number(p.lng != null ? p.lng : p.lon);
+      if (isNaN(lat) || isNaN(lng)) { skipped++; return; }
+      var dup = state.visits.concat(newVisits).some(function (v) {
+        return normKey(v.titulo) === normKey(p.title) &&
+          Math.abs(Number(v.lat) - lat) < 1e-4 && Math.abs(Number(v.lon) - lng) < 1e-4;
+      });
+      if (dup) { skipped++; return; }
+      var listId = listMap[String(p.listId)];
+      if (!listId) {
+        if (!listMap.__import) {
+          var imp = { id: uid(), profileId: state.profileId, position: nextPosition(allLists()),
+                      name: 'Importés', icon: '📥' };
+          newLists.push(imp);
+          listMap.__import = imp.id;
+        }
+        listId = listMap.__import;
+      }
+      newVisits.push({
+        id: uid(), profileId: state.profileId, listId: listId,
+        position: nextPosition(state.visits.concat(newVisits)),
+        titulo: String(p.title || ''), icono: p.icon === DEFAULT_VISIT_ICON ? '' : String(p.icon || ''),
+        lat: round6(lat), lon: round6(lng),
+        estado: VISITES_STATUS[p.status] || (VISIT_STATUTS.some(function (s) { return s.value === p.status; })
+          ? p.status : 'À visiter'),
+        fecha: String(p.date || ''), portada: String(p.cover || ''), notas: String(p.notes || ''),
+        tareas: JSON.stringify((Array.isArray(p.todos) ? p.todos : []).map(function (t) {
+          return { text: String((t && t.text) || ''), done: !!(t && t.done) };
+        }))
+      });
+    });
+
+    if (!newVisits.length && !newLists.length) {
+      return alert('Rien de nouveau : ' + (skipped ? skipped + ' lieu(x) déjà présent(s).' : 'le fichier est vide.'));
+    }
+    if (!confirm('Importer ' + newLists.length + ' liste(s) et ' + newVisits.length + ' lieu(x)' +
+        (skipped ? ' (' + skipped + ' déjà présent(s) ou sans coordonnées, ignoré(s))' : '') + ' ?')) return;
+
+    state.visitLists = state.visitLists.concat(newLists);
+    state.visits = state.visits.concat(newVisits);
+    vis.list = 'all';
+    saveVisPrefs();
+    visFitKey = '';
+    renderVisites();
+
+    setSaveState('saving');
+    importInBatches('VisitLists', newLists).then(function () {
+      return importInBatches('Visits', newVisits);
+    }).then(function () {
+      setSaveState('saved');
+    }).catch(function (err) {
+      setSaveState('error');
+      showBanner('app-error', 'L’import n’a pas pu être enregistré en entier : ' + err.message);
+    });
+  }
+
+  /** importRows acepta 600 filas como mucho: se manda por tandas, una detras de otra. */
+  function importInBatches(table, rows) {
+    var chain = Promise.resolve();
+    for (var i = 0; i < rows.length; i += 400) {
+      (function (part) {
+        chain = chain.then(function () { return api('importRows', { table: table, rows: part }); });
+      })(rows.slice(i, i + 400));
+    }
+    return chain;
+  }
 
   // =====================================================================
   //  Demarrage

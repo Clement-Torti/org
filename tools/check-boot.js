@@ -161,7 +161,14 @@ const DATA = {
     nota: '9', notaComentario: '', proximaAccion: '' }],
   // A proposito, la lista de este anuncio esta A MEDIAS: solo una fila guardada.
   inspections: [{ id: 'vo1::0', profileId: 'P1', domain: 'veh', offerId: 'vo1',
-    position: 10, item: 'Histovec', done: 'si', nota: '' }]
+    position: 10, item: 'Histovec', done: 'si', nota: '' }],
+  taskGroups: [{ id: 'g1', profileId: 'P1', position: 10, name: 'Santé', icon: '🩺' }],
+  tasks: [{ id: 't1', profileId: 'P1', groupId: 'g1', position: 10, titulo: 'Médecin traitant',
+    estado: '', fecha: '2026-12-01', notas: '', enlace: '' }],
+  visitLists: [{ id: 'l1', profileId: 'P1', position: 10, name: 'Alsace', icon: '🍷' }],
+  visits: [{ id: 'v1', profileId: 'P1', listId: 'l1', position: 10, titulo: 'Colmar', icono: '',
+    lat: '48.08', lon: '7.36', estado: 'À visiter', fecha: '', portada: '', notas: '',
+    tareas: '[{"text":"Train","done":true}]' }]
 };
 
 const calls = [];
@@ -222,6 +229,10 @@ try {
   check('la comparacion de viviendas', H('home-compare').indexOf('data-hoid="ho1"') > 0);
   check('las cifras de los dos volets',
     H('veh-stats').indexOf('stat-value') > 0 && H('home-stats').indexOf('stat-value') > 0);
+  check('installation: la categoria y su etapa', H('inst-groups').indexOf('data-taskid="t1"') > 0);
+  check('installation: la etapa con fecha sale en las proximas', H('inst-upcoming').indexOf('data-inst-goto="t1"') > 0);
+  check('visites: la lista y el lugar', H('vis-lists').indexOf('Alsace') > 0 &&
+    H('vis-places').indexOf('data-vis-open="v1"') > 0);
   check('la pestana se recuerda', store['estrasburgo.tab'] === 'emploi', store['estrasburgo.tab']);
 
   console.log('\n== cambiar de pestana ==');

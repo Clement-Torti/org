@@ -1,5 +1,5 @@
 /**
- * Backend de "Ma recherche d'emploi a Strasbourg".
+ * Backend de "Cap Strasbourg" (empleo, vivienda, coche, instalacion, visitas).
  *
  * Este script convierte una hoja de Google Sheets en la base de datos de la
  * página web. Se despliega como "Aplicación web" y la URL resultante es la
@@ -74,7 +74,17 @@ var SCHEMA = {
 
   // Lo que hay que preguntar y revisar antes de comprar un coche de segunda
   // mano o de firmar un alquiler. offerId es la oferta a la que pertenece.
-  Inspections: ['id', 'profileId', 'domain', 'offerId', 'position', 'item', 'done', 'nota']
+  Inspections: ['id', 'profileId', 'domain', 'offerId', 'position', 'item', 'done', 'nota'],
+
+  // ---- Visites: los sitios que quiero ver, en listas ----------------
+  // 'tareas' es la checklist del sitio, en JSON: [{ text, done }].
+  VisitLists: ['id', 'profileId', 'position', 'name', 'icon'],
+  Visits: ['id', 'profileId', 'listId', 'position', 'titulo', 'icono', 'lat', 'lon',
+           'estado', 'fecha', 'portada', 'notas', 'tareas'],
+
+  // ---- Installation: las etapas de la mudanza, por categoria --------
+  TaskGroups: ['id', 'profileId', 'position', 'name', 'icon'],
+  Tasks: ['id', 'profileId', 'groupId', 'position', 'titulo', 'estado', 'fecha', 'notas', 'enlace']
 };
 
 /** Tablas colgadas de una candidatura, para los borrados en cascada. */
@@ -161,6 +171,16 @@ function route(req) {
     case 'upsertInspection':  return { row: upsert('Inspections', p) };
     case 'importRows':        return importRows(p);
     case 'deleteInspection':  return { removed: remove('Inspections', p.id) };
+
+    // ---- visites e installation --------------------------------------
+    case 'upsertVisitList':   return { row: upsert('VisitLists', p) };
+    case 'deleteVisitList':   return deleteVisitList(p.id);
+    case 'upsertVisit':       return { row: upsert('Visits', p) };
+    case 'deleteVisit':       return { removed: remove('Visits', p.id) };
+    case 'upsertTaskGroup':   return { row: upsert('TaskGroups', p) };
+    case 'deleteTaskGroup':   return deleteTaskGroup(p.id);
+    case 'upsertTask':        return { row: upsert('Tasks', p) };
+    case 'deleteTask':        return { removed: remove('Tasks', p.id) };
   }
   throw new Error('Accion desconocida: ' + action);
 }
@@ -196,7 +216,8 @@ function setPresentation(id, text) {
 
 function deleteProfile(id) {
   ['Applications', 'JobTypes', 'Channels', 'Companies', 'Drafts',
-   'Sites', 'Criteria', 'VehModels', 'Checks', 'VehOffers', 'HomeOffers', 'Inspections']
+   'Sites', 'Criteria', 'VehModels', 'Checks', 'VehOffers', 'HomeOffers', 'Inspections',
+   'VisitLists', 'Visits', 'TaskGroups', 'Tasks']
   .concat(CHILDREN).forEach(function (name) {
     removeWhere(name, 'profileId', id);
   });
@@ -278,6 +299,18 @@ function deleteVehOffer(id) {
   return { removed: remove('VehOffers', id) };
 }
 
+/** Una lista de visites se lleva sus lugares. */
+function deleteVisitList(id) {
+  removeWhere('Visits', 'listId', id);
+  return { removed: remove('VisitLists', id) };
+}
+
+/** Una categoria de la instalacion se lleva sus etapas. */
+function deleteTaskGroup(id) {
+  removeWhere('Tasks', 'groupId', id);
+  return { removed: remove('TaskGroups', id) };
+}
+
 /** Un piso se lleva su lista de visita y sus casillas de criterios. */
 function deleteHomeOffer(id) {
   removeWhere('Inspections', 'offerId', id);
@@ -290,7 +323,8 @@ function deleteHomeOffer(id) {
  * cargar los 24 puntos de una lista son 24 filas, y mandarlas de una en una
  * seria una peticion por punto.
  */
-var IMPORT_ROWS_OK = ['Inspections', 'Checks', 'Criteria', 'Sites'];
+var IMPORT_ROWS_OK = ['Inspections', 'Checks', 'Criteria', 'Sites',
+                      'VisitLists', 'Visits', 'TaskGroups', 'Tasks'];
 
 function importRows(p) {
   var table = String(p.table || '');
@@ -324,7 +358,12 @@ function loadProfile(profileId) {
     checks:       readWhere('Checks', 'profileId', profileId),
     vehOffers:    sortBy(readWhere('VehOffers', 'profileId', profileId), 'position'),
     homeOffers:   sortBy(readWhere('HomeOffers', 'profileId', profileId), 'position'),
-    inspections:  sortBy(readWhere('Inspections', 'profileId', profileId), 'position')
+    inspections:  sortBy(readWhere('Inspections', 'profileId', profileId), 'position'),
+
+    visitLists:   sortBy(readWhere('VisitLists', 'profileId', profileId), 'position'),
+    visits:       sortBy(readWhere('Visits', 'profileId', profileId), 'position'),
+    taskGroups:   sortBy(readWhere('TaskGroups', 'profileId', profileId), 'position'),
+    tasks:        sortBy(readWhere('Tasks', 'profileId', profileId), 'position')
   };
 }
 
