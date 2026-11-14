@@ -212,7 +212,7 @@
   var coPage = 0;
   var trackPages = {};    // seccion 4: id de tipo de puesto -> pagina abierta
   var PAGE_SIZE = 10;
-  var emView = 'tracking'; // parte del volet Emploi a la vista
+  var subView = {};       // volet -> parte a la vista (ver showSubView)
   var draftSel = null;    // seccion 6: borrador abierto en el editor
 
   // ---------------------------------------------------------------- utils
@@ -617,6 +617,8 @@
       show('app');
       // La carta de Visites solo se puede crear con la pagina ya a la vista.
       showVisView(vis.view, true);
+      // Igual para las barras de pestanas: oculta, una barra no se desplaza.
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs .is-on, .subnav .is-on'), revealTab);
     }).catch(function (err) {
       showBanner('profiles-error', 'Ouverture du profil impossible : ' + err.message);
       show('profiles');
@@ -650,7 +652,7 @@
     // La pestana se recuerda: al recargar se vuelve donde estabas.
     var saved = 'emploi';
     try { saved = localStorage.getItem(LS_TAB) || 'emploi'; } catch (e) {}
-    try { emView = localStorage.getItem(LS_EMVIEW) || emView; } catch (e) {}
+    loadSubViews();
     showTab(saved);
   }
 
@@ -1003,7 +1005,7 @@
     syncCompanyMarkers();
     coHl = null;   // la fila resaltada ya no existe tras reconstruir la tabla
     if (coSel) paintCompany(coSel);
-    renderEmCounts();
+    renderSubCounts();
   }
 
   function updateCompaniesCount(shown) {
@@ -1404,7 +1406,7 @@
 
   function renderTracking() {
     var box = $('tracking');
-    renderEmCounts();
+    renderSubCounts();
     renderTrackingBar();
 
     if (!state.jobTypes.length) {
@@ -1669,7 +1671,7 @@
 
   function renderAllQuestions() {
     var box = $('all-questions');
-    renderEmCounts();
+    renderSubCounts();
     if (!state.questions.length) {
       box.innerHTML = '<p class="empty">Les questions s\u2019ajoutent depuis la fiche d\u2019une candidature ' +
         '(bouton <strong>Fiche</strong> dans le tableau de suivi). Elles se retrouvent toutes ici.</p>';
@@ -1807,49 +1809,92 @@
     renderTracking();
   });
 
-  // ------------------------------------------- volet Emploi: una parte a la vez
-  // Cinco partes en una sola pagina obligaban a scrollar mucho: se ensena una
-  // y la barra de arriba salta entre ellas. Se recuerda la ultima abierta.
+  // ------------------------------------------- una parte de cada volet a la vez
+  // Todas las secciones de un volet en una sola pagina obligaban a scrollar
+  // mucho, sobre todo en el movil: se ensena una parte y la barra de arriba
+  // salta entre ellas. Cada volet recuerda la ultima abierta.
 
-  var LS_EMVIEW = 'estrasburgo.emploiView';
-  var EM_VIEWS = ['setup', 'companies', 'tracking', 'interactions', 'spontanee'];
+  var SUBVIEWS = {
+    emploi: ['setup', 'companies', 'tracking', 'interactions', 'spontanee'],
+    vehicule: ['prep', 'models', 'offers'],
+    logement: ['prep', 'offers', 'compare', 'map']
+  };
+  var SUBVIEW_DEFAULT = { emploi: 'tracking', vehicule: 'offers', logement: 'offers' };
 
-  function showEmView(name) {
-    if (EM_VIEWS.indexOf(name) < 0) name = 'tracking';
-    emView = name;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-emview]'), function (sec) {
-      var on = sec.getAttribute('data-emview') === name;
-      sec.hidden = !on;
-      // Un textarea oculto mide 0: se remide al ensenarlo.
-      if (on) autoGrowAll(sec);
+  /** Emploi conserva su clave de antes: asi nadie pierde la parte que tenia abierta. */
+  function subViewKey(pane) {
+    return pane === 'emploi' ? 'estrasburgo.emploiView' : 'estrasburgo.view.' + pane;
+  }
+
+  function loadSubViews() {
+    Object.keys(SUBVIEWS).forEach(function (pane) {
+      try { subView[pane] = localStorage.getItem(subViewKey(pane)) || SUBVIEW_DEFAULT[pane]; }
+      catch (e) { subView[pane] = SUBVIEW_DEFAULT[pane]; }
     });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-emtab]'), function (b) {
-      var on = b.getAttribute('data-emtab') === name;
-      b.classList.toggle('is-on', on);
-      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-    });
-    try { localStorage.setItem(LS_EMVIEW, name); } catch (e) {}
-    if (name === 'companies') initCompaniesMap();
+  }
+
+  function paneEl(name) {
+    return Array.prototype.filter.call(document.querySelectorAll('[data-pane]'), function (p) {
+      return p.getAttribute('data-pane') === name;
+    })[0];
+  }
+
+  /** En el movil las barras de pestanas se desplazan: la activa tiene que quedar a la vista. */
+  function revealTab(b) {
+    var bar = b.parentElement;
+    if (!bar || !(bar.scrollWidth > bar.clientWidth)) return;
+    var left = b.offsetLeft - bar.offsetLeft;
+    if (left < bar.scrollLeft || left + b.offsetWidth > bar.scrollLeft + bar.clientWidth) {
+      bar.scrollLeft = Math.max(0, left - 16);
+    }
+  }
+
+  function showSubView(pane, name) {
+    if (SUBVIEWS[pane].indexOf(name) < 0) name = SUBVIEW_DEFAULT[pane];
+    subView[pane] = name;
+    var root = paneEl(pane);
+    if (root) {
+      Array.prototype.forEach.call(root.querySelectorAll('[data-subview]'), function (sec) {
+        var on = sec.getAttribute('data-subview') === name;
+        sec.hidden = !on;
+        // Un textarea oculto mide 0: se remide al ensenarlo.
+        if (on) autoGrowAll(sec);
+      });
+      Array.prototype.forEach.call(root.querySelectorAll('[data-subtab]'), function (b) {
+        var on = b.getAttribute('data-subtab') === name;
+        b.classList.toggle('is-on', on);
+        if (on) { b.setAttribute('aria-current', 'true'); revealTab(b); } else b.removeAttribute('aria-current');
+      });
+    }
+    try { localStorage.setItem(subViewKey(pane), name); } catch (e) {}
+    // Los mapas se miden mal mientras estan ocultos: hay que remedirlos.
+    if (pane === 'emploi' && name === 'companies') initCompaniesMap();
+    if (pane === 'logement' && name === 'map') { initHomeMap(); syncHomeMarkers(); }
   }
 
   /** El numerito de cada parte, para saber donde hay algo sin abrirla. */
-  function renderEmCounts() {
+  function renderSubCounts() {
     var counts = {
-      setup: state.jobTypes.length,
-      companies: state.companies.length,
-      tracking: state.applications.filter(function (a) { return !isHidden(a); }).length,
-      interactions: state.questions.length,
-      spontanee: state.drafts.length
+      'emploi:setup': state.jobTypes.length,
+      'emploi:companies': state.companies.length,
+      'emploi:tracking': state.applications.filter(function (a) { return !isHidden(a); }).length,
+      'emploi:interactions': state.questions.length,
+      'emploi:spontanee': state.drafts.length,
+      'vehicule:models': state.vehModels.length,
+      'vehicule:offers': visibleApps(state.vehOffers).length,
+      'logement:offers': visibleApps(state.homeOffers).length
     };
-    Array.prototype.forEach.call(document.querySelectorAll('[data-emcount]'), function (el) {
-      var n = counts[el.getAttribute('data-emcount')];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-subcount]'), function (el) {
+      var n = counts[el.getAttribute('data-subcount')];
       el.textContent = n ? String(n) : '';
     });
   }
 
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-emtab]');
-    if (b) showEmView(b.getAttribute('data-emtab'));
+    var b = e.target.closest && e.target.closest('[data-subtab]');
+    if (!b) return;
+    var pane = b.closest('[data-pane]');
+    if (pane) showSubView(pane.getAttribute('data-pane'), b.getAttribute('data-subtab'));
   });
 
   // ------------------------------------------- 6. candidature spontanee
@@ -1873,7 +1918,7 @@
     if (!byId(state.drafts, draftSel)) draftSel = state.drafts.length ? state.drafts[0].id : null;
     renderDraftList();
     renderDraftEditor();
-    renderEmCounts();
+    renderSubCounts();
   }
 
   function renderDraftList() {
@@ -3458,11 +3503,11 @@
       var on = tab.getAttribute('data-tab') === name;
       tab.classList.toggle('is-on', on);
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      if (on) revealTab(tab);
     });
     try { localStorage.setItem(LS_TAB, name); } catch (e) {}
     // Los mapas se miden mal mientras estan ocultos: hay que remedirlos.
-    if (name === 'emploi') showEmView(emView);
-    if (name === 'logement') { initHomeMap(); syncHomeMarkers(); }
+    if (SUBVIEWS[name]) showSubView(name, subView[name]);
     if (name === 'visites') showVisView(vis.view, true);
   }
 
@@ -3804,6 +3849,7 @@
   }
 
   function renderVehModels() {
+    renderSubCounts();
     var rows = state.vehModels;
     var box = $('veh-models');
 
@@ -3956,6 +4002,7 @@
   // ---------------------------------------------------- les voitures
 
   function renderVehOffers() {
+    renderSubCounts();
     var all = state.vehOffers;
     var rows = visibleApps(all);
     var oculto = all.length - rows.length;
@@ -4038,6 +4085,7 @@
   }
 
   function renderHomeOffers() {
+    renderSubCounts();
     var all = state.homeOffers;
     var rows = visibleApps(all);
     var oculto = all.length - rows.length;

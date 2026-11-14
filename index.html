@@ -22,7 +22,7 @@
 <main id="view-connect" class="sheet sheet--narrow" hidden>
   <div class="brand brand--center"><svg class="brand-logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#24406B"/><path d="M20 7.5c-5.2 0-9.4 4.1-9.4 9.3 0 6.9 8.1 15.2 8.7 15.8.4.4 1 .4 1.4 0 .6-.6 8.7-8.9 8.7-15.8 0-5.2-4.2-9.3-9.4-9.3z" fill="#E2694A"/><circle cx="20" cy="16.8" r="3.5" fill="#fff"/></svg>
     <div><h1 class="brand-name">Nouveau Départ</h1>
-    <p class="brand-tag">Ton nouveau départ, au même endroit</p></div>
+    <p class="brand-tag">Travail, logement, démarches et sorties, au même endroit</p></div>
   </div>
 
   <div id="connect-error" class="banner" hidden></div>
@@ -128,15 +128,15 @@
 
   <!-- Una parte a la vez: menos scroll. Los contadores los pinta app.js. -->
   <nav class="subnav" aria-label="Parties de la recherche d'emploi">
-    <button class="subnav-item" type="button" data-emtab="setup">🧭 Mise en place<span class="subnav-count" data-emcount="setup"></span></button>
-    <button class="subnav-item" type="button" data-emtab="companies">🏢 Entreprises<span class="subnav-count" data-emcount="companies"></span></button>
-    <button class="subnav-item" type="button" data-emtab="tracking">📋 Suivi<span class="subnav-count" data-emcount="tracking"></span></button>
-    <button class="subnav-item" type="button" data-emtab="interactions">💬 Interactions<span class="subnav-count" data-emcount="interactions"></span></button>
-    <button class="subnav-item" type="button" data-emtab="spontanee">✉️ Candidature spontanée<span class="subnav-count" data-emcount="spontanee"></span></button>
+    <button class="subnav-item" type="button" data-subtab="setup">🧭 Mise en place<span class="subnav-count" data-subcount="emploi:setup"></span></button>
+    <button class="subnav-item" type="button" data-subtab="companies">🏢 Entreprises<span class="subnav-count" data-subcount="emploi:companies"></span></button>
+    <button class="subnav-item" type="button" data-subtab="tracking">📋 Suivi<span class="subnav-count" data-subcount="emploi:tracking"></span></button>
+    <button class="subnav-item" type="button" data-subtab="interactions">💬 Interactions<span class="subnav-count" data-subcount="emploi:interactions"></span></button>
+    <button class="subnav-item" type="button" data-subtab="spontanee">✉️ Candidature spontanée<span class="subnav-count" data-subcount="emploi:spontanee"></span></button>
   </nav>
 
   <!-- 1. Canaux -->
-  <section aria-labelledby="h-canaux" data-emview="setup">
+  <section aria-labelledby="h-canaux" data-subview="setup">
     <h2 id="h-canaux" class="section">1. Canaux de recherche</h2>
     <p class="section-lead">Où chercher des offres et se faire des contacts. Coche ce qui est déjà prêt :</p>
     <div id="channels" class="channels"></div>
@@ -147,7 +147,7 @@
   </section>
 
   <!-- 2. Types de poste -->
-  <section aria-labelledby="h-postes" data-emview="setup">
+  <section aria-labelledby="h-postes" data-subview="setup">
     <h2 id="h-postes" class="section">2. Types de poste qui t'intéressent</h2>
     <p class="doc-note">
       Pas besoin d'un seul type — c'est bien d'avoir plusieurs options ouvertes en parallèle
@@ -175,7 +175,7 @@
   </section>
 
   <!-- 3. Entreprises -->
-  <section aria-labelledby="h-entreprises" data-emview="companies">
+  <section aria-labelledby="h-entreprises" data-subview="companies">
     <h2 id="h-entreprises" class="section">3. Entreprises</h2>
     <p class="section-lead">
       Les entreprises qui t'intéressent. Elles alimentent l'autocomplétion de la colonne
@@ -216,7 +216,7 @@
   </section>
 
   <!-- 4. Suivi -->
-  <section aria-labelledby="h-suivi" data-emview="tracking">
+  <section aria-labelledby="h-suivi" data-subview="tracking">
     <h2 id="h-suivi" class="section">4. Suivi des candidatures</h2>
     <p class="section-lead">
       Un tableau par type de poste, pour voir d'un coup d'œil ce qui est parti et ce qu'il reste
@@ -230,7 +230,7 @@
   </section>
 
   <!-- 5. Interactions -->
-  <section aria-labelledby="h-questions" data-emview="interactions">
+  <section aria-labelledby="h-questions" data-subview="interactions">
     <h2 id="h-questions" class="section">5. Interactions</h2>
     <p class="section-lead">
       Ta présentation, et toutes les questions posées lors de tes entretiens au même endroit —
@@ -247,7 +247,7 @@
   </section>
 
   <!-- 6. Candidature spontanée -->
-  <section aria-labelledby="h-spontanee" data-emview="spontanee">
+  <section aria-labelledby="h-spontanee" data-subview="spontanee">
     <h2 id="h-spontanee" class="section">6. Candidature spontanée</h2>
     <p class="section-lead">
       Tes brouillons prêts à adapter : des emails de candidature spontanée et des messages
@@ -270,8 +270,14 @@
     tu veux vraiment, puis les modèles qui tiennent la route, et enfin les annonces une par une.
   </p>
 
+  <nav class="subnav" aria-label="Parties de la recherche de voiture">
+    <button class="subnav-item" type="button" data-subtab="prep">🧭 Préparer</button>
+    <button class="subnav-item" type="button" data-subtab="models">🚙 Modèles<span class="subnav-count" data-subcount="vehicule:models"></span></button>
+    <button class="subnav-item" type="button" data-subtab="offers">📋 Annonces<span class="subnav-count" data-subcount="vehicule:offers"></span></button>
+  </nav>
+
   <!-- 1. Où chercher -->
-  <section aria-labelledby="h-veh-sites">
+  <section aria-labelledby="h-veh-sites" data-subview="prep">
     <h2 id="h-veh-sites" class="section">1. Où chercher une voiture</h2>
     <p class="section-lead">Les sites qui comptent en France, neuf et occasion. Coche ce qui est déjà fait :</p>
     <div id="veh-sites" class="channels"></div>
@@ -282,7 +288,7 @@
   </section>
 
   <!-- 2. Mes critères -->
-  <section aria-labelledby="h-veh-crit">
+  <section aria-labelledby="h-veh-crit" data-subview="prep">
     <h2 id="h-veh-crit" class="section">2. Mes critères</h2>
     <p class="section-lead">
       Ce que la voiture doit avoir. Chaque critère devient une colonne du tableau des modèles,
@@ -309,7 +315,7 @@
   </section>
 
   <!-- 3. Modèles candidats -->
-  <section aria-labelledby="h-veh-models">
+  <section aria-labelledby="h-veh-models" data-subview="models">
     <h2 id="h-veh-models" class="section">3. Modèles candidats</h2>
     <p class="section-lead">
       Un modèle par ligne, une colonne par critère. La photo aide à s'y retrouver : colle
@@ -323,7 +329,7 @@
   </section>
 
   <!-- 4. Les annonces -->
-  <section aria-labelledby="h-veh-offers">
+  <section aria-labelledby="h-veh-offers" data-subview="offers">
     <h2 id="h-veh-offers" class="section">4. Les annonces</h2>
     <p class="section-lead">
       Les voitures concrètes que tu as trouvées. Clique sur <strong>Fiche</strong> pour le détail :
@@ -343,8 +349,15 @@
     d'un coup d'œil si c'est vraiment bien placé.
   </p>
 
+  <nav class="subnav" aria-label="Parties de la recherche de logement">
+    <button class="subnav-item" type="button" data-subtab="prep">🧭 Préparer</button>
+    <button class="subnav-item" type="button" data-subtab="offers">📋 Annonces<span class="subnav-count" data-subcount="logement:offers"></span></button>
+    <button class="subnav-item" type="button" data-subtab="compare">⚖️ Comparer</button>
+    <button class="subnav-item" type="button" data-subtab="map">🗺️ Carte</button>
+  </nav>
+
   <!-- 1. Où chercher -->
-  <section aria-labelledby="h-home-sites">
+  <section aria-labelledby="h-home-sites" data-subview="prep">
     <h2 id="h-home-sites" class="section">1. Où chercher un logement</h2>
     <p class="section-lead">Les sites, les agences et le dossier à préparer :</p>
     <div id="home-sites" class="channels"></div>
@@ -355,7 +368,7 @@
   </section>
 
   <!-- 2. Mes critères -->
-  <section aria-labelledby="h-home-crit">
+  <section aria-labelledby="h-home-crit" data-subview="prep">
     <h2 id="h-home-crit" class="section">2. Mes critères</h2>
     <p class="section-lead">
       Ce à quoi le logement doit répondre. Chaque critère devient une colonne du tableau de
@@ -382,7 +395,7 @@
   </section>
 
   <!-- 3. Les annonces -->
-  <section aria-labelledby="h-home-offers">
+  <section aria-labelledby="h-home-offers" data-subview="offers">
     <h2 id="h-home-offers" class="section">3. Les annonces</h2>
     <p class="section-lead">
       Clique sur <strong>Fiche</strong> pour le détail : la carte, et la liste de ce qu'il faut
@@ -394,18 +407,17 @@
   </section>
 
   <!-- 4. Comparer -->
-  <section aria-labelledby="h-home-compare">
+  <section aria-labelledby="h-home-compare" data-subview="compare">
     <h2 id="h-home-compare" class="section">4. Comparer les annonces</h2>
     <p class="section-lead">Les annonces côte à côte, une colonne par critère.</p>
     <div id="home-compare"></div>
   </section>
 
   <!-- 5. La carte -->
-  <section aria-labelledby="h-home-map">
+  <section aria-labelledby="h-home-map" data-subview="map">
     <h2 id="h-home-map" class="section">5. Où elles sont</h2>
     <p class="section-lead">
-      Toutes les annonces sur une carte. Le loyer s'affiche sur le point ; en passant sur une
-      ligne du tableau, son point ressort.
+      Toutes les annonces sur une carte. Le loyer s'affiche sur le point.
     </p>
     <div id="home-map" class="companies-map"></div>
     <p class="md-hint" id="home-map-hint">

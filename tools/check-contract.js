@@ -217,7 +217,7 @@ function renderQuestions(state, openQGroups) {
     selectHtml: (o, v) => '<select>' + v + '</select>',
     appLabel: (a) => !a ? '—' : (a.empresa || a.puesto || 'Candidature sans nom'),
     autoGrowAll: () => {},
-    renderEmCounts: () => {}
+    renderSubCounts: () => {}
   };
   const keys = Object.keys(env);
   new Function(...keys, body + '\nrenderAllQuestions();')(...keys.map(k => env[k]));
@@ -879,8 +879,11 @@ check('les trois volets existent dans le HTML',
 check('chaque volet a son onglet',
   ['emploi', 'vehicule', 'logement'].every(t => html.indexOf('data-tab="' + t + '"') > 0));
 check('l’onglet actif est mémorisé', /localStorage\.setItem\(LS_TAB/.test(appJs));
+// La carte du logement vit dans sa propre partie : elle se remesure en l'ouvrant,
+// et changer d'onglet rouvre la partie mémorisée.
 check('les cartes sont remesurées en changeant d’onglet',
-  /if \(name === 'logement'\) \{ initHomeMap\(\); syncHomeMarkers\(\); \}/.test(appJs));
+  /if \(pane === 'logement' && name === 'map'\) \{ initHomeMap\(\); syncHomeMarkers\(\); \}/.test(appJs) &&
+  /if \(SUBVIEWS\[name\]\) showSubView\(name, subView\[name\]\);/.test(appJs));
 
 console.log('\n== les catalogues sont là et tiennent debout ==');
 function catalogo(nombre) {

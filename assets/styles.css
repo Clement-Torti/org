@@ -2101,3 +2101,65 @@ table.tasks tr.is-done { background: #FAFBFC; }
 @media print {
   .vis-bar, .vis-side-foot, .vd-actions { display: none !important; }
 }
+
+/* ================================================================
+   Téléphone : dernières retouches
+   ================================================================ */
+
+@media (max-width: 760px) {
+  /* Où chercher : la case et le nom en haut, puis les liens et les notes
+     sur toute la largeur. Avant, les notes gardaient une colonne et le
+     texte du site tenait dans quelques lettres de large. */
+  .channel {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 12px;
+    row-gap: 6px;
+    padding: 10px 12px;
+  }
+  .channel-check { width: 22px; height: 22px; margin-top: 1px; }
+  .ch-links { grid-column: 2 / 4; white-space: normal; font-size: 13px; }
+  .channel-note {
+    grid-column: 2 / 4;
+    padding: 7px 9px;
+    border-color: var(--line);
+    background: #fff;
+    font-size: 14px;
+  }
+  .ch-spacer { display: none; }
+  .channel .row-del { grid-column: 3; grid-row: 1; }
+
+  /* En carte, le × flotte en haut à droite : le premier champ lui laisse la place. */
+  table.grid tbody tr > td:first-child { padding-right: 38px; }
+
+  /* Suivi : « Fiche » et × passent en pied de carte, au lieu de couvrir la date. */
+  table.grid td.cell-actions.cell-actions--wide {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 4px 2px;
+  }
+  table.grid tbody tr:has(td.cell-actions--wide) > td:first-child { padding-right: 0; }
+  .btn-fiche { padding: 7px 14px; font-size: 14px; }
+
+  /* Des cibles à la taille d'un doigt. */
+  .row-del { width: 34px; height: 34px; font-size: 16px; }
+  .co-check, .insp-check { width: 22px; height: 22px; }
+  .inst-toggle input { width: 20px; height: 20px; }
+  .inst-toggle { min-height: 34px; }
+  .vis-mini { width: 32px; height: 32px; font-size: 15px; }
+  .vis-item { min-height: 42px; }
+  .seg-item { padding: 8px 12px; }
+  .subnav-item { padding: 8px 14px; }
+  .vd-btn { width: 38px; height: 38px; }
+
+  /* Les champs à 16 px évitent le zoom automatique d'iOS au focus. */
+  .input, .cell-input, .cell-select, .cell-sub-input, .channel-note, .ch-name-input, .vd-title + * input { font-size: 16px; }
+
+  .inst-bar .btn { flex: 1 1 auto; }
+  .vis-bar .seg { width: 100%; }
+  .vis-bar .seg-item { flex: 1 1 0; }
+  .vis-side { padding: 10px; }
+}
