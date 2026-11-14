@@ -1,5 +1,5 @@
 /* =============================================================
-   Cap Strasbourg: empleo, vivienda, coche, instalacion y visitas
+   Nouveau Départ: empleo, vivienda, coche, instalacion y visitas
    Front-end de una sola pagina. La base de datos es una hoja de
    Google Sheets, a la que se habla a traves de una app web de
    Apps Script. La URL de esa app es la unica "clave" y la
@@ -4997,13 +4997,13 @@
       ['Forfait mobile français', '', '']
     ]],
     ['🛍️', 'Achats et équipement', [
-      ['Vêtements d’hiver', 'Les hivers sont froids à Strasbourg.', ''],
+      ['Vêtements adaptés au climat', 'Selon la région : hiver, pluie, chaleur.', ''],
       ['Meubles et électroménager', 'Leboncoin, Emmaüs, ressourceries.', 'https://www.leboncoin.fr'],
       ['Literie, cuisine, linge de maison', '', ''],
       ['Vélo et antivol', '', '']
     ]],
     ['🚋', 'Transports', [
-      ['Abonnement tram et bus (CTS)', '', 'https://www.cts-strasbourg.eu'],
+      ['Abonnement aux transports en commun', 'Tram, bus, métro : le réseau de la ville.', ''],
       ['Carte de réduction SNCF', '', 'https://www.sncf-connect.com']
     ]],
     ['🤝', 'Vie sociale et activités', [
@@ -5011,7 +5011,7 @@
       ['Rejoindre des groupes pour rencontrer du monde', 'Meetup, On Va Sortir, groupes d’expatriés.', 'https://www.meetup.com'],
       ['Cours de français ou échange linguistique', '', ''],
       ['Bénévolat, associations', '', 'https://www.jeveuxaider.gouv.fr'],
-      ['Carte de la médiathèque', '', 'https://www.mediatheques.strasbourg.eu']
+      ['Carte de la médiathèque', '', '']
     ]]
   ];
 

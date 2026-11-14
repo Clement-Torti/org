@@ -1,6 +1,6 @@
-# Cap Strasbourg
+# Nouveau Départ
 
-Todo lo de la mudanza a Estrasburgo en una sola página: el empleo, el piso, el coche,
+Todo lo de una mudanza en una sola página (hoy Estrasburgo, mañana otra ciudad): el empleo, el piso, el coche,
 los trámites de la instalación y los sitios que visitar. Editable desde el móvil, con
 los datos guardados en **tu propia hoja de Google Sheets**.
 

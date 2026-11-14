@@ -1,5 +1,5 @@
 /**
- * Backend de "Cap Strasbourg" (empleo, vivienda, coche, instalacion, visitas).
+ * Backend de "Nouveau Départ" (empleo, vivienda, coche, instalacion, visitas).
  *
  * Este script convierte una hoja de Google Sheets en la base de datos de la
  * página web. Se despliega como "Aplicación web" y la URL resultante es la
