@@ -5,7 +5,7 @@ los trámites de la instalación y los sitios que visitar. Editable desde el mó
 los datos guardados en **tu propia hoja de Google Sheets**.
 
 Empezó como la versión web del documento `template.docx` (la búsqueda de empleo) y se
-ha ido ampliando; de ahí el nombre del repositorio, `work`. Marca: azul noche `#24406B`
+ha ido ampliando. El repositorio se llama `org` (antes `work`). Marca: azul noche `#24406B`
 y coral `#E2694A`, tipografía Inter.
 
 > **La interfaz está en francés.** Los nombres de columna de la hoja y los comentarios
