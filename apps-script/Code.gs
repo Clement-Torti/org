@@ -82,8 +82,9 @@ var SCHEMA = {
 
   // Agencias y demas contactos de la busqueda de piso. Los anuncios apuntan
   // aqui por contactId.
+  // 'estado': donde estoy con esa agencia (contactee, a relancer...).
   HomeContacts: ['id', 'profileId', 'position', 'name', 'tipo', 'persona', 'telefono',
-                 'email', 'web', 'direccion', 'notas'],
+                 'email', 'web', 'direccion', 'notas', 'estado'],
 
   // Lo que hay que preguntar y revisar antes de comprar un coche de segunda
   // mano o de firmar un alquiler. offerId es la oferta a la que pertenece.

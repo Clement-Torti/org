@@ -668,7 +668,7 @@ const HOOKS = ['data-field', 'data-cfield', 'data-cofield', 'data-cocheck', 'dat
                'data-sfield', 'data-insp', 'data-vo', 'data-vo-sel', 'data-ho', 'data-ho-sel',
                'data-crit', 'data-hcrit',
                // logement : zones, contacts, photo, statut depuis la carte
-               'data-zf', 'data-hcf', 'data-ho-file', 'data-hm-sel'];
+               'data-zf', 'data-hcf', 'data-ho-file', 'data-hm-sel', 'data-hm-in'];
 
 // Los desplegables de zona y de contacto los pinta una funcion que recibe el
 // atributo: se comprueba cada llamada en vez del <select> generico.
@@ -685,7 +685,7 @@ const sinHook = controles.filter(t => !HOOKS.some(h => t.indexOf(h + '=') >= 0))
   .filter(t => t.indexOf("' + attr + '") < 0);
 const llamadas = [...appJs.matchAll(new RegExp('\\b(' + BUILDERS.join('|') + ")\\([^,]+,\\s*'([^']*)'", 'g'))];
 check('los desplegables de zona y de contacto se enganchan al guardado',
-  llamadas.length >= 4 && llamadas.every(m => HOOKS.some(h => m[2].indexOf(h + '=') >= 0)),
+  llamadas.length >= 3 && llamadas.every(m => HOOKS.some(h => m[2].indexOf(h + '=') >= 0)),
   llamadas.map(m => m[1] + ': ' + m[2]));
 const excepciones = sinHook.filter(t => ADDRESS_INPUTS.some(id => t.indexOf('id="' + id + '"') >= 0));
 check('ningun campo pintado sin engancharse al guardado',
@@ -890,10 +890,10 @@ check('les trois volets existent dans le HTML',
 check('chaque volet a son onglet',
   ['emploi', 'vehicule', 'logement'].every(t => html.indexOf('data-tab="' + t + '"') > 0));
 check('l’onglet actif est mémorisé', /localStorage\.setItem\(LS_TAB/.test(appJs));
-// La carte du logement vit dans sa propre partie : elle se remesure en l'ouvrant,
-// et changer d'onglet rouvre la partie mémorisée.
+// Le logement n'a plus qu'une page, la carte : elle se remesure en ouvrant l'onglet,
+// et les autres volets rouvrent la partie mémorisée.
 check('les cartes sont remesurées en changeant d’onglet',
-  /if \(pane === 'logement' && name === 'map'\) \{ initHomeMap\(\); syncHomeMarkers\(\); \}/.test(appJs) &&
+  /if \(name === 'logement'\) \{ initHomeMap\(\); syncHomeMarkers\(\); \}/.test(appJs) &&
   /if \(SUBVIEWS\[name\]\) showSubView\(name, subView\[name\]\);/.test(appJs));
 
 console.log('\n== les catalogues sont là et tiennent debout ==');
@@ -1182,7 +1182,7 @@ check('supprimer le profil emporte zones et contacts',
 console.log('\n== les annonces masquées marchent comme dans le suivi ==');
 check('les deux domaines réutilisent le même filtre',
   /rows = visibleApps\(all\)/.test(appJs.slice(appJs.indexOf('function renderVehOffers'))) &&
-  /rows = visibleApps\(all\)/.test(appJs.slice(appJs.indexOf('function renderHomeOffers'))));
+  /return visibleApps\(state\.homeOffers\)/.test(appJs.slice(appJs.indexOf('function hmOffers'))));
 check('« Écartée » existe dans les deux listes de statuts',
   /VEH_STATUTS = \[[\s\S]*?value: ST_ECARTEE/.test(appJs) &&
   /HOME_STATUTS = \[[\s\S]*?value: ST_ECARTEE/.test(appJs));

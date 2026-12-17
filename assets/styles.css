@@ -2320,7 +2320,7 @@ table.tasks tr.is-done { background: #FAFBFC; }
   background: #E9EDF3;
   font-size: 18px;
 }
-.hm-item-img img { width: 100%; height: 100%; object-fit: cover; }
+.hm-item-img img { width: 100%; height: 100%; object-fit: contain; }
 .hm-item-main { display: grid; flex: 1 1 auto; min-width: 0; }
 .hm-item-title { overflow: hidden; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .hm-item-sub { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12.5px; }
@@ -2338,14 +2338,16 @@ table.tasks tr.is-done { background: #FAFBFC; }
 .hm-photo {
   display: grid;
   place-items: center;
-  height: 170px;
-  margin-bottom: 10px;
+  min-height: 120px;
+  margin-bottom: 8px;
   border-radius: 10px;
   overflow: hidden;
   background: #E9EDF3;
   font-size: 44px;
 }
-.hm-photo img { width: 100%; height: 100%; object-fit: cover; }
+/* L'image entière, jamais recadrée : la boîte prend sa proportion. */
+.hm-photo img { display: block; width: 100%; height: auto; max-height: 260px; object-fit: contain; }
+.hm-foto-url { margin-bottom: 10px; padding: 6px 10px; font-size: 13px; }
 .hm-photo.is-broken::after, .hf-photo-img.is-broken::after, .hthumb.is-broken::after { content: '🚫'; font-size: 20px; }
 .hm-title { margin: 0 0 2px; font-size: 17px; line-height: 1.3; }
 .hm-zone { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
@@ -2418,15 +2420,15 @@ table.tasks tr.is-done { background: #FAFBFC; }
   display: grid;
   place-items: center;
   flex: none;
-  width: 160px;
-  height: 120px;
+  width: 220px;
+  min-height: 120px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #F2F4F7;
   font-size: 38px;
 }
-.hf-photo-img img { width: 100%; height: 100%; object-fit: cover; }
+.hf-photo-img img { display: block; width: 100%; height: auto; max-height: 260px; object-fit: contain; }
 .hf-photo-side { flex: 1 1 auto; min-width: 0; }
 .hf-photo-side .field { margin-top: 0; }
 .hf-file { cursor: pointer; }
@@ -2485,7 +2487,7 @@ table.tasks tr.is-done { background: #FAFBFC; }
   .hm-chip { flex: none; }
   .hm-act { min-height: 46px; font-size: 15px; }
   .hf-photo { flex-direction: column; }
-  .hf-photo-img { width: 100%; height: 180px; }
+  .hf-photo-img { width: 100%; }
   .hz-head { flex-wrap: wrap; }
   .hthumb { width: 100%; height: 140px; margin: 0; }
 }
@@ -2494,3 +2496,13 @@ table.tasks tr.is-done { background: #FAFBFC; }
   .hm-layout, .hz-layout { display: block; }
   .hm-map-wrap, .hm-bar { display: none !important; }
 }
+
+/* Sous la carte : agences et zones */
+.hm-who-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 8px; }
+.btn-danger { color: var(--red); }
+.btn-danger:hover { background: var(--red-soft); }
+.hz-fold { margin-top: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #FAFBFD; }
+.hz-fold > summary { cursor: pointer; font-size: 16px; font-weight: 700; color: var(--brand-dark); }
+.hz-fold[open] > summary { margin-bottom: 8px; }
+.hz-fold .hz-list { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); max-height: none; margin-bottom: 10px; }
+.hz-count:empty { display: none; }

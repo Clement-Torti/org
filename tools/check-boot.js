@@ -165,8 +165,12 @@ const DATA = {
       lat: '', lon: '', telefono: '' }],
   homeZones: [{ id: 'z1', profileId: 'P1', position: 10, name: 'Krutenau', color: '#0E7C86',
     lat: '48.578', lon: '7.758', radio: '800', notas: '' }],
+  // 12 agences : la table en montre 10 par page.
   homeContacts: [{ id: 'hc1', profileId: 'P1', position: 10, name: 'Orpi Esplanade', tipo: 'Agence',
-    persona: 'Julie', telefono: '03 88 00 00 00', email: 'orpi@ex.fr', web: '', direccion: '', notas: '' }],
+    persona: 'Julie', telefono: '03 88 00 00 00', email: 'orpi@ex.fr', web: '', direccion: '', notas: '',
+    estado: 'Contactée' }].concat(Array.from({ length: 11 }, (_, i) => ({
+      id: 'hcx' + i, profileId: 'P1', position: 20 + i, name: 'Agence ' + i, tipo: 'Agence',
+      persona: '', telefono: '', email: '', web: '', direccion: '', notas: '', estado: '' }))),
   // A proposito, la lista de este anuncio esta A MEDIAS: solo una fila guardada.
   inspections: [{ id: 'vo1::0', profileId: 'P1', domain: 'veh', offerId: 'vo1',
     position: 10, item: 'Histovec', done: 'si', nota: '' }],
@@ -222,21 +226,17 @@ try {
   check('el suivi de candidatures', H('tracking').indexOf('data-id="a1"') > 0);
   check('las questions, agrupadas por empresa', H('all-questions').indexOf('data-qgroup') > 0);
   check('los sitios de coche', H('veh-sites').indexOf('lacentrale') > 0);
-  check('los sitios de vivienda', H('home-sites').indexOf('dossierfacile') > 0);
-  check('los criterios, cada dominio con los suyos',
-    (H('veh-criteria-body').match(/data-critid/g) || []).length === 2 &&
-    (H('home-criteria-body').match(/data-critid/g) || []).length === 1);
+  check('los criterios del coche, sin los del logement',
+    (H('veh-criteria-body').match(/data-critid/g) || []).length === 2);
   check('la rejilla de modelos, con una columna por criterio',
     H('veh-models').indexOf('data-vmid="m1"') > 0 &&
     (H('veh-models').match(/th-crit/g) || []).length === 2);
   check('la foto del modelo', H('veh-models').indexOf('ex.fr/s.jpg') > 0);
   check('el score del modelo', H('veh-models').indexOf('>1/2<') > 0, H('veh-models').match(/>\d\/\d</g));
   check('las annonces de coche', H('veh-offers').indexOf('data-void="vo1"') > 0);
-  check('las annonces de vivienda', H('home-offers').indexOf('data-hoid="ho1"') > 0);
-  check('el total loyer + charges calculado', H('home-offers').indexOf('= 720 €') > 0);
-  check('la comparacion de viviendas', H('home-compare').indexOf('data-hoid="ho1"') > 0);
-  check('las cifras de los dos volets',
-    H('veh-stats').indexOf('stat-value') > 0 && H('home-stats').indexOf('stat-value') > 0);
+  check('las annonces de vivienda, en la carta', H('home-map-side').indexOf('data-hm-pick="ho1"') > 0);
+  check('el total loyer + charges calculado', H('home-map-side').indexOf('720 €') > 0);
+  check('las cifras del coche', H('veh-stats').indexOf('stat-value') > 0);
   check('installation: la categoria y su etapa', H('inst-groups').indexOf('data-taskid="t1"') > 0);
   check('installation: la etapa con fecha sale en las proximas', H('inst-upcoming').indexOf('data-inst-goto="t1"') > 0);
   check('visites: la lista y el lugar', H('vis-lists').indexOf('Alsace') > 0 &&
@@ -292,21 +292,30 @@ try {
     H('veh-check-block').indexOf('gocie') > 0 && H('veh-check-block').indexOf('data-inspid') < 0);
 
   console.log('\n== la ficha de un logement ==');
-  const trHome = { getAttribute: (k) => (k === 'data-hoid' ? 'ho1' : null) };
-  const btnHome = target({ 'data-hofiche': '1' }, {});
-  btnHome.closest = (sel2) => (sel2 === '[data-hofiche]' ? btnHome : (sel2 === 'tr' ? trHome : null));
+  // Desde la carta: se elige el anuncio, y « Fiche complète ».
+  const pick0 = target({ 'data-hm-pick': 'ho1' }, {});
+  pick0.closest = (sel2) => (sel2 === '[data-hm-pick]' ? pick0 : null);
+  const btnHome = target({ 'data-hm-fiche': '1' }, {});
+  btnHome.closest = (sel2) => (sel2 === '[data-hm-fiche]' ? btnHome : null);
   let e5 = null;
-  try { fire('home-offers', 'click', btnHome); } catch (e) { e5 = e; }
+  try { fire('home-map-side', 'click', pick0); fire('home-map-side', 'click', btnHome); } catch (e) { e5 = e; }
   check('se abre sin reventar', !e5, e5 && e5.message + ' | ' + e5.stack.split('\n')[1]);
   check('el resumen suma loyer y charges', T('home-modal-sub').indexOf('720') >= 0,
     T('home-modal-sub'));
   check('los campos del logement', H('home-modal-body').indexOf('data-ho="alquiler"') > 0 &&
     H('home-modal-body').indexOf('data-ho-sel="dpe"') > 0);
   check('su propia carte', H('home-modal-body').indexOf('home-fiche-map') > 0);
-  check('los criterios, uno por linea', H('home-crit-list').indexOf('data-critid="k3"') > 0);
   check('la lista de visita', (H('home-insp').match(/data-inspid/g) || []).length >= 20);
-  check('el pie resume criterios y visita',
-    T('home-modal-foot').indexOf('critères') > 0, T('home-modal-foot'));
+  check('el pie resume la visita',
+    T('home-modal-foot').indexOf('points de visite') > 0, T('home-modal-foot'));
+  check('loué par une agence : le menu des agences, avec son téléphone',
+    H('home-modal-body').indexOf('data-ho-sel="contactId"') > 0 &&
+    H('home-modal-body').indexOf('data-hcf="telefono"') > 0 &&
+    H('home-modal-body').indexOf('data-ho="telefono"') < 0);
+  // Volver a la lista de la carta para lo que sigue.
+  const back0 = target({ 'data-hm-back': '1' }, {});
+  back0.closest = (sel2) => (sel2 === '[data-hm-back]' ? back0 : null);
+  fire('home-map-side', 'click', back0);
 
   console.log('\n== logement : la carte, les zones, les contacts ==');
   check('la liste de la carte montre les deux annonces',
@@ -333,16 +342,39 @@ try {
   await flushQueue();
   check('changer le statut depuis la carte l’enregistre', !e7 &&
     calls.slice(antes7).indexOf('upsertHomeOffer') >= 0, calls.slice(antes7));
-  check('les annonces rangées par zone',
-    H('home-offers').indexOf('Krutenau') > 0 && H('home-offers').indexOf('Sans zone') > 0 &&
-    H('home-offers').indexOf('data-hoid="ho2"') > 0);
+  check('le détail : qui loue, et l’agence choisie',
+    det.indexOf('data-hm-sel="tipoVendedor"') > 0 && det.indexOf('data-hm-sel="contactId"') > 0);
+  check('le détail : le lien de l’image, sans referer', det.indexOf('data-hm-in="foto"') > 0 &&
+    det.indexOf('referrerpolicy="no-referrer"') > 0);
   check('les zones se pintan', H('home-zones').indexOf('data-zid="z1"') > 0);
-  check('les contacts se pintan, avec la proposition de créer Foncia',
-    H('home-contacts').indexOf('data-hcid="hc1"') > 0 && H('home-contacts').indexOf('data-hc-migrate') > 0);
-  check('la fiche montre la zone et le contact',
+  const hc = H('home-contacts');
+  check('les agences : 10 par page, avec leur état',
+    (hc.match(/data-hcid=/g) || []).length === 10 && hc.indexOf('data-hcf="estado"') > 0 &&
+    hc.indexOf('Page 1 / 2') > 0, (hc.match(/data-hcid=/g) || []).length);
+  const next = target({ 'data-hc-page': '1' }, {});
+  fire('home-contacts', 'click', next);
+  check('la page suivante montre les 2 dernières',
+    (H('home-contacts').match(/data-hcid=/g) || []).length === 2 && H('home-contacts').indexOf('Page 2 / 2') > 0);
+  check('Foncia, notée à la main, peut être ajoutée à la liste',
+    H('home-contacts').indexOf('data-hc-migrate') > 0);
+  check('la fiche : zone, agence, photo',
     H('home-modal-body').indexOf('data-ho-sel="zoneId"') > 0 &&
-    H('home-modal-body').indexOf('data-hcf="telefono"') > 0 &&
     H('home-modal-body').indexOf('data-ho-file') > 0);
+
+  console.log('\n== supprimer une annonce depuis la carte ==');
+  const pick2 = target({ 'data-hm-pick': 'ho2' }, {});
+  pick2.closest = (sel2) => (sel2 === '[data-hm-pick]' ? pick2 : null);
+  fire('home-map-side', 'click', pick2);
+  const antes8 = calls.length;
+  const del2 = target({ 'data-hm-del': '1' }, {});
+  del2.closest = (sel2) => (sel2 === '[data-hm-del]' ? del2 : null);
+  let e8 = null;
+  try { fire('home-map-side', 'click', del2); } catch (e) { e8 = e; }
+  await flushQueue();
+  check('no revienta', !e8, e8 && e8.message);
+  check('elle part de la carte', H('home-map-side').indexOf('data-hm-pick="ho2"') < 0 &&
+    H('home-map-side').indexOf('data-hm-pick="ho1"') > 0);
+  check('et de la feuille', calls.slice(antes8).indexOf('deleteHomeOffer') >= 0, calls.slice(antes8));
 
   console.log('\n== un veredicto en la rejilla de modelos ==');
   const antes2 = calls.length;

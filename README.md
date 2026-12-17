@@ -239,7 +239,7 @@ arrastrando el marcador; se guarda como `lat`/`lon` en la hoja.
 | `VehOffers` | `id`, `profileId`, `modelId`, `position`, `fecha`, `titulo`, `vendedor`, `tipoVendedor`, `precio`, `km`, `ano`, `estadoVeh`, `controlTecnico`, `enlace`, `telefono`, `ubicacion`, `estado`, `nota`, `notaComentario`, `proximaAccion` |
 | `HomeOffers` | `id`, `profileId`, `position`, `fecha`, `titulo`, `agencia`, `tipoVendedor`, `alquiler`, `cargas`, `superficie`, `piezas`, `planta`, `muebles`, `dpe`, `disponible`, `enlace`, `telefono`, `ubicacion`, `lat`, `lon`, `estado`, `nota`, `notaComentario`, `proximaAccion`, `zoneId`, `contactId`, `foto`, `email` |
 | `HomeZones` | `id`, `profileId`, `position`, `name`, `color`, `lat`, `lon`, `radio`, `notas` |
-| `HomeContacts` | `id`, `profileId`, `position`, `name`, `tipo`, `persona`, `telefono`, `email`, `web`, `direccion`, `notas` |
+| `HomeContacts` | `id`, `profileId`, `position`, `name`, `tipo`, `persona`, `telefono`, `email`, `web`, `direccion`, `notas`, `estado` |
 | `Inspections` | `id`, `profileId`, `domain`, `offerId`, `position`, `item`, `done`, `nota` |
 | `Contacts` | `id`, `profileId`, `applicationId`, `position`, `name`, `role`, `email`, `phone` |
 | `Drafts` | `id`, `profileId`, `position`, `kind`, `name`, `subject`, `body` |
@@ -358,38 +358,37 @@ candidaturas; borrar un perfil borra todo lo suyo.
 
 ### Pestaña Logement
 
-La **página principal es la carta**, centrada en Estrasburgo. Las otras partes van en
-sous-onglets: Carte · Annonces · Zones · Contacts · Comparer · Préparer.
+Una sola página: **la carta**, centrada en Estrasburgo, y debajo la tabla de agencias.
 
 1. **La carta** — cada anuncio situado es una pastilla con el alquiler total, del color de
-   su zona (rellena en cuanto el anuncio está contactado). Encima, un filtro por zona; los
-   círculos de las zonas se dibujan detrás. A la derecha (debajo en el móvil), la lista de
-   anuncios con su miniatura; al pinchar uno —en la lista o en el mapa— el panel enseña su
-   **detalle**: foto, precio (alquiler + gastos), superficie, **estado** (modificable ahí
-   mismo: contactée, visite prévue…), enlace al anuncio, **teléfono y mail** del contacto
-   (los del anuncio si los tiene, si no los de su agencia), la próxima acción, y los botones
-   *Fiche complète* y *Placer sur la carte* (clic en el mapa). El punto del anuncio elegido
-   se puede arrastrar. *+ Ajouter une annonce* la crea en la zona filtrada y abre su ficha.
-2. **Los anuncios** — una tabla **por zona** (y «Sans zone» al final), con miniatura,
-   alquiler y gastos (con el **total**), superficie, zona, contacto, estado y nota.
-3. **Las zonas** — nombre, color, notas y, si se quiere, un círculo en el mapa: se busca
-   el nombre (Nominatim, se añade «Strasbourg» si no lleva ciudad) o se pulsa *Placer* y
-   se pincha en el mapa; el radio en metros da el tamaño. Borrar una zona no borra sus
-   anuncios: se quedan sin zona.
-4. **Los contactos** — agencias, propietarios, bailleurs: nombre, tipo, interlocutor,
-   teléfono, mail, web y notas, con cuántos anuncios tiene cada uno. Un anuncio apunta a
-   un contacto (`contactId`); desde la ficha se puede crear uno nuevo y editar su teléfono
-   y mail. Si hay anuncios con una agencia escrita a mano (la columna `agencia` de antes),
-   un botón crea los contactos que faltan y les engancha esos anuncios.
-5. **Comparar** — las ofertas en tablero, una columna por criterio, con su score.
-6. **Préparer** — dónde buscar (SeLoger, Leboncoin, PAP, **DossierFacile**, **Visale**,
-   CAF…) y mis criterios (once ya escritos).
+   su zona (rellena en cuanto está contactado). Encima, un filtro por zona y
+   *+ Ajouter une annonce*. Al lado (debajo en el móvil), la lista de anuncios; al pinchar
+   uno —en la lista o en el mapa— el panel enseña su **detalle**: la foto entera (nunca
+   recortada, sea cual sea su proporción), el campo para pegar el **enlace de la imagen**,
+   precio, superficie, **estado**, **quién alquila** y, si es una agencia, **qué agencia**
+   (todo modificable ahí mismo), enlace al anuncio, **teléfono y mail**, y los botones
+   *Fiche complète*, *Placer / Déplacer* y **Supprimer**. El punto del anuncio elegido se
+   puede arrastrar.
+2. **Las agencias** — una tabla de **10 por página**: nombre, teléfono, mail, **estado**
+   (à contacter, contactée, à relancer, rendez-vous, dossier envoyé, sans réponse, pas pour
+   moi) y cuántos anuncios tiene. Si en los anuncios hay agencias escritas a mano (la
+   columna `agencia` de antes), un botón las pasa a la tabla y les engancha sus anuncios.
+3. **Mis zonas**, plegadas — nombre, color y un círculo: se busca el nombre o se pulsa
+   *Placer* y se pincha en la carta; el radio da el tamaño. Sirven de filtro sobre la carta.
 
-La **ficha** de un anuncio lleva la **foto miniatura** (una URL, o una imagen elegida en
-el aparato o pegada con Ctrl+V: se reduce a 220 px en JPEG antes de guardarse, porque una
-celda de Sheets admite 50 000 caracteres), zona, fecha, DPE, planta, amueblado,
-disponibilidad, el contacto, **su propio mapa** para posar el punto, los criterios uno por
-uno y la lista de **22 puntos para la visita**.
+La **ficha** de un anuncio lleva la **foto** (un enlace de imagen —Leboncoin, SeLoger…—,
+una imagen del aparato o una captura pegada con Ctrl+V, reducida a 220 px antes de
+guardarse), zona, fecha, alquiler, gastos, superficie, DPE, planta, amueblado,
+disponibilidad, estado y nota; **quién alquila**: si es una agencia, un desplegable con las
+de la tabla (o *＋ Nouvelle agence…*) y su teléfono y mail editables; si no, el nombre,
+teléfono y mail de la persona. Después, su propio mapa y la lista de **22 puntos para la
+visita**. *Supprimer l'annonce* en el pie la borra, con su lista.
+
+Las imágenes enlazadas se piden **sin referer** (`referrerpolicy="no-referrer"`): Leboncoin
+y otros rechazan las imágenes cargadas desde otra web si lo llevan.
+
+Los criterios, los sitios y la comparación del logement ya no tienen pantalla; sus filas
+siguen en la hoja.
 
 Las listas de revisión **no ocupan ni una fila** en la hoja hasta que se toca algo: se ven
 desde el primer momento, y se guardan enteras de una vez al marcar la primera casilla.

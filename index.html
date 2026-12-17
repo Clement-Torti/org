@@ -344,17 +344,8 @@
 <!-- ========================== VOLET LOGEMENT ========================== -->
 <div class="pane" data-pane="logement" hidden>
 
-  <nav class="subnav" aria-label="Parties de la recherche de logement">
-    <button class="subnav-item" type="button" data-subtab="map">🗺️ Carte<span class="subnav-count" data-subcount="logement:map"></span></button>
-    <button class="subnav-item" type="button" data-subtab="offers">📋 Annonces<span class="subnav-count" data-subcount="logement:offers"></span></button>
-    <button class="subnav-item" type="button" data-subtab="zones">📍 Zones<span class="subnav-count" data-subcount="logement:zones"></span></button>
-    <button class="subnav-item" type="button" data-subtab="contacts">📇 Contacts<span class="subnav-count" data-subcount="logement:contacts"></span></button>
-    <button class="subnav-item" type="button" data-subtab="compare">⚖️ Comparer</button>
-    <button class="subnav-item" type="button" data-subtab="prep">🧭 Préparer</button>
-  </nav>
-
-  <!-- La carte : la page principale du volet -->
-  <section aria-labelledby="h-home-map" data-subview="map">
+  <!-- La carte : toutes les annonces, et le détail de celle qu'on clique -->
+  <section aria-labelledby="h-home-map">
     <h2 id="h-home-map" class="sr-only">La carte des annonces</h2>
     <div id="home-map-bar" class="hm-bar"></div>
     <div class="hm-layout">
@@ -366,97 +357,33 @@
     </div>
   </section>
 
-  <!-- Les annonces, rangées par zone -->
-  <section aria-labelledby="h-home-offers" data-subview="offers">
-    <h2 id="h-home-offers" class="section">Les annonces</h2>
+  <!-- Les agences, sous la carte -->
+  <section aria-labelledby="h-home-agencies">
+    <h2 id="h-home-agencies" class="section">Les agences</h2>
     <p class="section-lead">
-      Rangées par zone. Clique sur la photo ou sur <strong>Fiche</strong> pour le détail : la photo,
-      le point sur la carte, le contact, et ce qu'il faut vérifier pendant la visite.
-    </p>
-    <div id="home-bar" class="tracking-bar"></div>
-    <div id="home-stats" class="stats"></div>
-    <div id="home-offers"></div>
-  </section>
-
-  <!-- Mes zones -->
-  <section aria-labelledby="h-home-zones" data-subview="zones">
-    <h2 id="h-home-zones" class="section">Mes zones</h2>
-    <p class="section-lead">
-      Les quartiers ou les communes où tu cherches. Chaque annonce appartient à une zone.
-      Pour dessiner une zone sur la carte, cherche son nom ou clique sur
-      <strong>📍 Placer</strong> puis sur la carte ; le rayon règle la taille du cercle.
-    </p>
-    <div class="hz-layout">
-      <div id="home-zones" class="hz-list"></div>
-      <div class="hm-map-wrap">
-        <div id="home-zones-map" class="hm-map hm-map--zones"></div>
-        <p id="home-zones-hint" class="vis-map-hint"></p>
-      </div>
-    </div>
-    <div class="table-foot">
-      <button class="btn btn--sm" type="button" data-add-zone="1">+ Ajouter une zone</button>
-      <span id="home-zones-count" class="count-hint"></span>
-    </div>
-  </section>
-
-  <!-- Mes contacts : agences, propriétaires… -->
-  <section aria-labelledby="h-home-contacts" data-subview="contacts">
-    <h2 id="h-home-contacts" class="section">Mes contacts</h2>
-    <p class="section-lead">
-      Les agences et les propriétaires, avec leur numéro et leur mail. Une annonce peut être
-      rattachée à un contact : son téléphone et son mail s'affichent alors sur la carte.
+      Les agences que tu contactes, et où tu en es avec chacune. Dans une annonce louée par une
+      agence, tu la choisis dans cette liste : son téléphone et son mail s'affichent sur la carte.
     </p>
     <div id="home-contacts"></div>
     <div class="table-foot">
-      <button class="btn btn--sm" type="button" data-add-hcontact="1">+ Ajouter un contact</button>
+      <button class="btn btn--sm" type="button" data-add-hcontact="1">+ Ajouter une agence</button>
       <span id="home-contacts-count" class="count-hint"></span>
     </div>
   </section>
 
-  <!-- Comparer -->
-  <section aria-labelledby="h-home-compare" data-subview="compare">
-    <h2 id="h-home-compare" class="section">Comparer les annonces</h2>
-    <p class="section-lead">Les annonces côte à côte, une colonne par critère.</p>
-    <div id="home-compare"></div>
-  </section>
-
-  <!-- Préparer : où chercher -->
-  <section aria-labelledby="h-home-sites" data-subview="prep">
-    <h2 id="h-home-sites" class="section">1. Où chercher un logement</h2>
-    <p class="section-lead">Les sites, les agences et le dossier à préparer :</p>
-    <div id="home-sites" class="channels"></div>
-    <div class="table-foot">
-      <button class="btn btn--sm" type="button" data-add-site="home">+ Ajouter un site</button>
-      <span id="home-sites-count" class="count-hint"></span>
-    </div>
-  </section>
-
-  <!-- Préparer : mes critères -->
-  <section aria-labelledby="h-home-crit" data-subview="prep">
-    <h2 id="h-home-crit" class="section">2. Mes critères</h2>
+  <!-- Les zones, repliées -->
+  <details id="home-zones-fold" class="hz-fold">
+    <summary>📍 Mes zones <span id="home-zones-count" class="hz-count"></span></summary>
     <p class="section-lead">
-      Ce à quoi le logement doit répondre. Chaque critère devient une colonne de l'onglet
-      Comparer.
+      Les quartiers où tu cherches : ils servent de filtre au-dessus de la carte, et chaque annonce
+      appartient à une zone (choisie dans sa fiche). Pour dessiner le cercle, cherche le nom ou
+      clique sur <strong>📍 Placer</strong> puis sur la carte.
     </p>
-    <div class="table-wrap">
-      <table class="grid">
-        <thead>
-          <tr>
-            <th style="width:26%">Critère</th>
-            <th style="width:48%">Ce que ça veut dire concrètement</th>
-            <th style="width:22%">Importance</th>
-            <th style="width:44px"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="home-criteria-body"></tbody>
-      </table>
-    </div>
+    <div id="home-zones" class="hz-list"></div>
     <div class="table-foot">
-      <button class="btn btn--sm" type="button" data-add-criterion="home">+ Ajouter un critère</button>
-      <button class="btn btn--sm" type="button" data-seed-criteria="home">Partir d'une liste toute faite</button>
-      <span id="home-criteria-count" class="count-hint"></span>
+      <button class="btn btn--sm" type="button" data-add-zone="1">+ Ajouter une zone</button>
     </div>
-  </section>
+  </details>
 </div><!-- /volet logement -->
 
 <!-- ======================== VOLET INSTALLATION ======================== -->
@@ -731,6 +658,7 @@
     <div id="home-modal-body" class="modal-body"></div>
     <footer class="modal-foot">
       <button class="btn btn--sm" type="button" data-close-home>Fermer</button>
+      <button class="btn btn--ghost btn--sm btn-danger" type="button" data-del-home>Supprimer l'annonce</button>
       <span class="modal-foot-spacer"></span>
       <span id="home-modal-foot" class="count-hint"></span>
     </footer>

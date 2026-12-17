@@ -1821,20 +1821,13 @@
 
   var SUBVIEWS = {
     emploi: ['setup', 'companies', 'tracking', 'interactions', 'spontanee'],
-    vehicule: ['prep', 'models', 'offers'],
-    logement: ['map', 'offers', 'zones', 'contacts', 'compare', 'prep']
+    vehicule: ['prep', 'models', 'offers']
   };
-  var SUBVIEW_DEFAULT = { emploi: 'tracking', vehicule: 'offers', logement: 'map' };
+  var SUBVIEW_DEFAULT = { emploi: 'tracking', vehicule: 'offers' };
 
-  /**
-   * Emploi conserva su clave de antes: asi nadie pierde la parte que tenia abierta.
-   * Logement cambia de clave a proposito: la carta pasa a ser su pagina
-   * principal, y con la clave vieja todo el mundo seguiria en « Annonces ».
-   */
+  /** Emploi conserva su clave de antes: asi nadie pierde la parte que tenia abierta. */
   function subViewKey(pane) {
-    if (pane === 'emploi') return 'estrasburgo.emploiView';
-    if (pane === 'logement') return 'estrasburgo.view.logement.v2';
-    return 'estrasburgo.view.' + pane;
+    return pane === 'emploi' ? 'estrasburgo.emploiView' : 'estrasburgo.view.' + pane;
   }
 
   function loadSubViews() {
@@ -1880,8 +1873,6 @@
     try { localStorage.setItem(subViewKey(pane), name); } catch (e) {}
     // Los mapas se miden mal mientras estan ocultos: hay que remedirlos.
     if (pane === 'emploi' && name === 'companies') initCompaniesMap();
-    if (pane === 'logement' && name === 'map') { initHomeMap(); syncHomeMarkers(); }
-    if (pane === 'logement' && name === 'zones') { initZonesMap(); syncZonesMap(); }
   }
 
   /** El numerito de cada parte, para saber donde hay algo sin abrirla. */
@@ -1893,11 +1884,7 @@
       'emploi:interactions': state.questions.length,
       'emploi:spontanee': state.drafts.length,
       'vehicule:models': state.vehModels.length,
-      'vehicule:offers': visibleApps(state.vehOffers).length,
-      'logement:offers': visibleApps(state.homeOffers).length,
-      'logement:map': visibleApps(state.homeOffers).filter(hasPoint).length,
-      'logement:zones': state.homeZones.length,
-      'logement:contacts': state.homeContacts.length
+      'vehicule:offers': visibleApps(state.vehOffers).length
     };
     Array.prototype.forEach.call(document.querySelectorAll('[data-subcount]'), function (el) {
       var n = counts[el.getAttribute('data-subcount')];
@@ -3523,6 +3510,8 @@
     try { localStorage.setItem(LS_TAB, name); } catch (e) {}
     // Los mapas se miden mal mientras estan ocultos: hay que remedirlos.
     if (SUBVIEWS[name]) showSubView(name, subView[name]);
+    // Logement es una sola pagina: la carta. Se mide al ensenarla.
+    if (name === 'logement') { initHomeMap(); syncHomeMarkers(); }
     if (name === 'visites') showVisView(vis.view, true);
   }
 
@@ -3842,7 +3831,6 @@
 
   function renderChecks(domain) {
     if (domain === 'veh') renderVehModels();
-    else renderHomeCompare();
   }
 
   // ============================================== 3b. modeles de voiture
@@ -4118,17 +4106,25 @@
     return (c && c.name && c.name.trim()) || 'Contact sans nom';
   }
 
+  /** Quien alquila es una agencia: entonces el anuncio apunta a una de la tabla. */
+  function isAgencyOffer(o) {
+    return o.tipoVendedor === 'Agence' || (!o.tipoVendedor && !!o.contactId);
+  }
+
   /**
-   * El telefono y el mail que se ensenan de un anuncio: los suyos si los
-   * tiene (la persona concreta), y si no los de su agencia.
+   * El telefono y el mail que se ensenan de un anuncio. Si lo alquila una
+   * agencia, los de la agencia (y si no tiene, los del anuncio); si no, los
+   * de la persona apuntada en el anuncio.
    */
   function homeReach(o) {
-    var c = contactOf(o);
+    var c = isAgencyOffer(o) ? contactOf(o) : null;
+    var own = function (k) { return String(o[k] || '').trim(); };
+    var ag = function (k) { return c ? String(c[k] || '').trim() : ''; };
     return {
       contact: c,
-      name: (o.agencia && o.agencia.trim()) || (c ? (c.persona || '').trim() : ''),
-      phone: (o.telefono && o.telefono.trim()) || (c ? (c.telefono || '').trim() : ''),
-      email: (o.email && o.email.trim()) || (c ? (c.email || '').trim() : '')
+      name: c ? '' : own('agencia'),
+      phone: ag('telefono') || own('telefono'),
+      email: ag('email') || own('email')
     };
   }
 
@@ -4144,15 +4140,6 @@
     return normalizeUrl(v);
   }
 
-  function homeThumbHtml(o, cls, attr) {
-    var src = fotoSrc(o.foto);
-    return '<button class="hthumb' + (cls ? ' ' + cls : '') + '" type="button" ' + (attr || '') +
-      ' title="Ouvrir la fiche">' +
-      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" ' +
-        'onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">' : '') +
-      '</button>';
-  }
-
   function zoneSelectHtml(value, attr) {
     return '<select class="cell-select" ' + attr + '>' +
       '<option value=""' + (value ? '' : ' selected') + '>— sans zone —</option>' +
@@ -4164,12 +4151,12 @@
 
   function contactSelectHtml(value, attr, withNew) {
     return '<select class="cell-select" ' + attr + '>' +
-      '<option value=""' + (value ? '' : ' selected') + '>— aucun —</option>' +
+      '<option value=""' + (value ? '' : ' selected') + '>— choisir —</option>' +
       state.homeContacts.map(function (c) {
         return '<option value="' + esc(c.id) + '"' + (c.id === value ? ' selected' : '') + '>' +
           esc(contactLabel(c)) + '</option>';
       }).join('') +
-      (withNew ? '<option value="__new">＋ Nouveau contact…</option>' : '') +
+      (withNew ? '<option value="__new">＋ Nouvelle agence…</option>' : '') +
       '</select>';
   }
 
@@ -4177,149 +4164,20 @@
   function newHomeContact(name) {
     var row = {
       id: uid(), profileId: state.profileId, position: nextPosition(state.homeContacts),
-      name: name || '', tipo: '', persona: '', telefono: '', email: '', web: '',
-      direccion: '', notas: ''
+      name: name || '', tipo: 'Agence', persona: '', telefono: '', email: '', web: '',
+      direccion: '', notas: '', estado: ''
     };
     state.homeContacts.push(row);
+    // Una agencia nueva sale en la ultima pagina de la tabla.
+    hc.page = Infinity;
     enqueue('hcontact:' + row.id, 'upsertHomeContact', row);
     return row;
   }
 
   function askNewHomeContact() {
-    var name = prompt('Nom de l’agence ou du contact :');
+    var name = prompt('Nom de l’agence :');
     if (name == null || !name.trim()) return null;
     return newHomeContact(name.trim());
-  }
-
-  // ---- la tabla de anuncios, una por zona
-
-  function homeOfferRowHtml(o) {
-    var total = homeRent(o);
-    var mark = isHidden(o) ? ' class="is-masquee"' : '';
-    return '<tr data-hoid="' + esc(o.id) + '"' + mark + '>' +
-      '<td data-label="Photo" class="cell-photo">' + homeThumbHtml(o, '', 'data-hofiche="1"') + '</td>' +
-      '<td data-label="L’annonce">' +
-        '<input class="cell-input" data-field="titulo" value="' + esc(o.titulo) +
-          '" placeholder="Ex. : T2 45 m² Krutenau">' +
-        '<div class="cell-sub">' +
-          '<input class="cell-sub-input" data-field="enlace" value="' + esc(o.enlace) +
-            '" placeholder="Lien de l’annonce" inputmode="url" spellcheck="false">' +
-          linkOutHtml(o.enlace) +
-        '</div>' +
-      '</td>' +
-      '<td data-label="Loyer + charges"><div class="cell-pair">' +
-        '<input class="cell-input" data-field="alquiler" value="' + esc(o.alquiler) +
-          '" placeholder="loyer €" inputmode="numeric">' +
-        '<input class="cell-input" data-field="cargas" value="' + esc(o.cargas) +
-          '" placeholder="charges €" inputmode="numeric">' +
-      '</div>' + (total ? '<span class="cell-total">= ' + total + ' €</span>' : '') + '</td>' +
-      '<td data-label="Surface / pièces"><div class="cell-pair">' +
-        '<input class="cell-input" data-field="superficie" value="' + esc(o.superficie) +
-          '" placeholder="m²" inputmode="numeric">' +
-        '<input class="cell-input" data-field="piezas" value="' + esc(o.piezas) +
-          '" placeholder="pièces" inputmode="numeric">' +
-      '</div></td>' +
-      '<td data-label="Zone">' + zoneSelectHtml(o.zoneId, 'data-field="zoneId"') + '</td>' +
-      '<td data-label="Contact">' + contactSelectHtml(o.contactId, 'data-field="contactId"', true) + '</td>' +
-      '<td data-label="Statut">' + selectHtml(HOME_STATUTS, o.estado, 'estado') + '</td>' +
-      '<td data-label="Note">' + selectHtml(NOTES, o.nota, 'nota') + '</td>' +
-      '<td class="cell-actions cell-actions--wide">' +
-        '<button class="btn-fiche" type="button" data-hofiche="1" title="Ouvrir la fiche">Fiche' +
-          (offerBadge('home', o) ? '<span class="fiche-badge">' + offerBadge('home', o) +
-            '</span>' : '') + '</button>' +
-        '<button class="row-del" type="button" data-hodel="1" ' +
-          'aria-label="Retirer cette annonce">×</button>' +
-      '</td>' +
-    '</tr>';
-  }
-
-  function homeOffersTableHtml(rows, emptyText) {
-    return '<div class="table-wrap"><table class="grid grid--home">' +
-      '<thead><tr>' +
-        '<th style="width:76px">Photo</th>' +
-        '<th style="width:24%">L’annonce</th>' +
-        '<th style="width:13%">Loyer + charges</th>' +
-        '<th style="width:11%">Surface / pièces</th>' +
-        '<th style="width:12%">Zone</th>' +
-        '<th style="width:12%">Contact</th>' +
-        '<th style="width:12%">Statut</th>' +
-        '<th style="width:7%">Note</th>' +
-        '<th style="width:82px"><span class="sr-only">Actions</span></th>' +
-      '</tr></thead><tbody>' +
-      (rows.length ? rows.map(homeOfferRowHtml).join('')
-        : '<tr><td colspan="9" data-label=""><p class="empty" style="margin:10px">' +
-          esc(emptyText) + '</p></td></tr>') +
-      '</tbody></table></div>';
-  }
-
-  /**
-   * Los anuncios agrupados por zona: una tabla por zona, en el orden de las
-   * zonas, y al final los que aun no tienen ninguna.
-   */
-  function renderHomeOffers() {
-    renderSubCounts();
-    var all = state.homeOffers;
-    var rows = visibleApps(all);
-    var oculto = all.length - rows.length;
-
-    renderOfferBar('home');
-    renderOfferStats('home', homeCards());
-
-    if (!state.homeZones.length) {
-      $('home-offers').innerHTML =
-        (all.length ? '<p class="md-hint">Astuce : crée tes zones dans l’onglet ' +
-          '<strong>Zones</strong> pour ranger les annonces par quartier.</p>' : '') +
-        homeOffersTableHtml(rows, oculto
-          ? 'Rien à afficher : ' + oculto + ' annonce(s) masquée(s) au-dessus.'
-          : 'Aucune annonce pour l’instant.');
-      autoGrowAll($('home-offers'));
-      return;
-    }
-
-    var groups = state.homeZones.map(function (z, i) {
-      return { zone: z, label: zoneLabel(z, i), color: zoneColor(z),
-               rows: rows.filter(function (o) { return o.zoneId === z.id; }) };
-    });
-    var sinZona = rows.filter(function (o) { return !zoneOf(o); });
-    if (sinZona.length) groups.push({ zone: null, label: 'Sans zone', color: ZONE_NONE_COLOR, rows: sinZona });
-
-    $('home-offers').innerHTML = groups.map(function (g) {
-      return '<div class="hz-group">' +
-        '<h3 class="hz-head"><span class="zone-dot" style="background:' + esc(g.color) + '"></span>' +
-          esc(g.label) + '<span class="hz-count">' + g.rows.length + '</span>' +
-          (g.zone ? '<button class="btn btn--ghost btn--sm" type="button" data-add-offer="home" ' +
-            'data-zone="' + esc(g.zone.id) + '">+ Annonce ici</button>' : '') +
-        '</h3>' +
-        (g.rows.length ? homeOffersTableHtml(g.rows, '')
-          : '<p class="empty hz-empty">Aucune annonce dans cette zone.</p>') +
-      '</div>';
-    }).join('') +
-    (oculto ? '<p class="count-hint">' + oculto + ' annonce(s) masquée(s).</p>' : '');
-
-    autoGrowAll($('home-offers'));
-  }
-
-  function renderHomeCompare() {
-    var rows = visibleApps(state.homeOffers);
-    var box = $('home-compare');
-    if (!rows.length) {
-      box.innerHTML = '<p class="empty">Les annonces appara\u00eetront ici, une colonne par crit\u00e8re.</p>';
-      return;
-    }
-    box.innerHTML = checksGridHtml('home', rows, [
-      { label: 'L\u2019annonce', width: '200px', html: function (o) {
-        return '<button class="link-btn" type="button" data-open-home="' + esc(o.id) + '">' +
-          esc(offerLabel(o)) + '</button>';
-      } },
-      { label: 'Loyer', width: '90px', html: function (o) {
-        var t = homeRent(o);
-        return '<span class="cell-plain">' + (t ? t + ' \u20ac' : '\u2014') + '</span>';
-      } },
-      { label: 'Surface', width: '84px', html: function (o) {
-        return '<span class="cell-plain">' + (o.superficie ? esc(o.superficie) + ' m\u00b2' : '\u2014') +
-          (o.piezas ? ' \u00b7 T' + esc(o.piezas) : '') + '</span>';
-      } }
-    ], 'data-hoid', 'data-hodel-c');
   }
 
   // ------------------------------------------- listeners de las dos tablas
@@ -4328,7 +4186,7 @@
   function wireOffers(domain, boxId, attr, fiche, del) {
     var box = $(boxId);
     var conf = DOM[domain];
-    var openDetailFor = domain === 'veh' ? openVehOffer : openHomeOffer;
+    var openDetailFor = openVehOffer;
 
     box.addEventListener('input', function (e) {
       var field = e.target.getAttribute('data-field');
@@ -4338,11 +4196,6 @@
       row[field] = e.target.value;
       if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
       if (field === 'enlace') refreshLinkOut(e.target);
-      if (domain === 'home' && (field === 'alquiler' || field === 'cargas' ||
-          field === 'titulo' || field === 'superficie' || field === 'piezas' || field === 'enlace')) {
-        renderHomeCompare();
-        syncHomeMarkers();
-      }
       enqueue('offer:' + row.id, conf.action, row);
     });
 
@@ -4359,17 +4212,8 @@
 
       var row = byId(offersOf(domain), tr.getAttribute(attr));
       if (!row) return;
-      if (field === 'contactId' && e.target.value === '__new') {
-        var nc = askNewHomeContact();
-        row.contactId = nc ? nc.id : row.contactId;
-        enqueue('offer:' + row.id, conf.action, row);
-        return renderDomain(domain);
-      }
       row[field] = e.target.value;
       enqueue('offer:' + row.id, conf.action, row);
-      if (field === 'zoneId' || field === 'contactId') {
-        return renderDomain(domain);
-      }
 
       if (field === 'estado') {
         if (isHidden(row) && !showHidden) return renderDomain(domain);
@@ -4384,9 +4228,6 @@
     });
 
     box.addEventListener('click', function (e) {
-      var open = e.target.closest('[data-open-home]');
-      if (open) return openHomeOffer(open.getAttribute('data-open-home'));
-
       var f = e.target.closest('[' + fiche + ']');
       if (f) return openDetailFor(f.closest('tr').getAttribute(attr));
 
@@ -4409,12 +4250,10 @@
       if (onlyCounts) return renderOfferStats('veh', vehCards());
       renderVehOffers();
     } else {
-      if (onlyCounts) { syncHomeMarkers(); return renderOfferStats('home', homeCards()); }
-      renderHomeOffers();
-      renderHomeCompare();
+      // Logement: la carta, la tabla de agencias y las zonas.
       syncHomeMarkers();
-      renderHomeZones();
       renderHomeContacts();
+      renderHomeZones();
     }
   }
 
@@ -4426,18 +4265,6 @@
           o.estado !== 'Refus\u00e9e'; }).length, label: 'contact\u00e9es' },
       { value: all.filter(function (o) { return o.estado === 'Essai pr\u00e9vu' ||
           o.estado === 'Essay\u00e9e'; }).length, label: 'essais' },
-      { value: all.filter(function (o) { return Number(o.nota) >= 8; }).length, label: 'coups de c\u0153ur' }
-    ];
-  }
-
-  function homeCards() {
-    var all = state.homeOffers;
-    return [
-      { value: all.length, label: all.length === 1 ? 'annonce' : 'annonces' },
-      { value: all.filter(function (o) { return o.estado && o.estado !== ST_ECARTEE &&
-          o.estado !== 'Refus\u00e9e'; }).length, label: 'contact\u00e9es' },
-      { value: all.filter(function (o) { return o.estado === 'Visite pr\u00e9vue' ||
-          o.estado === 'Visit\u00e9e'; }).length, label: 'visites' },
       { value: all.filter(function (o) { return Number(o.nota) >= 8; }).length, label: 'coups de c\u0153ur' }
     ];
   }
@@ -4473,11 +4300,7 @@
     }
     enqueue('offer:' + row.id, DOM[domain].action, row);
     renderDomain(domain);
-    if (domain === 'home') {
-      var inp = document.querySelector('[data-hoid="' + row.id + '"] [data-field="titulo"]');
-      if (inp) inp.focus();
-      return row;
-    }
+    if (domain === 'home') return row;
     focusLast('#' + domain + '-offers [data-field="titulo"]');
     return row;
   }
@@ -4807,18 +4630,27 @@
       o.muebles].filter(Boolean).join(' · ') || 'Annonce de logement';
   }
 
+  /**
+   * La imagen de un anuncio. Sin referer: Leboncoin, SeLoger y compania
+   * rechazan las imagenes enlazadas desde otro sitio si lo mandan.
+   */
+  function homeFotoImgHtml(o, fallback) {
+    var src = fotoSrc(o.foto);
+    return src ? '<img src="' + esc(src) + '" alt="" referrerpolicy="no-referrer" ' +
+      'onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">'
+      : (fallback == null ? '<span aria-hidden="true">\ud83c\udfe0</span>' : fallback);
+  }
+
   /** El bloque de la foto de la ficha: miniatura, URL o imagen del aparato. */
   function homeFotoBlockHtml(o) {
     var esData = /^data:/i.test(o.foto || '');
     return '<div class="hf-photo">' +
-      '<div class="hf-photo-img">' + (fotoSrc(o.foto)
-        ? '<img src="' + esc(fotoSrc(o.foto)) + '" alt="" onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">'
-        : '<span aria-hidden="true">🏠</span>') + '</div>' +
+      '<div class="hf-photo-img" id="home-foto-preview">' + homeFotoImgHtml(o) + '</div>' +
       '<div class="hf-photo-side">' +
-        fieldBlock('Photo (adresse de l’image)', '<input class="input" data-ho="foto" value="' +
+        fieldBlock('Lien de l’image (aperçu de l’appartement)', '<input class="input" data-ho="foto" value="' +
           (esData ? '' : esc(o.foto)) + '" placeholder="' +
-          (esData ? 'Image enregistrée depuis l’appareil' : 'https://… (clic droit → copier l’adresse de l’image)') +
-          '" spellcheck="false">') +
+          (esData ? 'Image enregistrée depuis l’appareil' : 'https://img.leboncoin.fr/… (clic droit → copier l’adresse de l’image)') +
+          '" inputmode="url" spellcheck="false">') +
         '<div class="row-actions">' +
           '<label class="btn btn--sm hf-file">📷 Choisir une image' +
             '<input type="file" accept="image/*" data-ho-file="1" hidden></label>' +
@@ -4830,11 +4662,20 @@
     '</div>';
   }
 
-  /** El contacto del anuncio: la agencia elegida, editable aqui mismo. */
+  /**
+   * El contacto del anuncio. Primero quien alquila; si es una agencia, se
+   * elige en el desplegable (las de la tabla de abajo de la carta) y su
+   * telefono y mail se editan aqui mismo. Si no, la persona del anuncio.
+   */
   function homeContactBlockHtml(o) {
     var c = contactOf(o);
-    return fieldBlock('Agence / contact', contactSelectHtml(o.contactId, 'data-ho-sel="contactId"', true)) +
-      (c ? '<div class="hf-contact" data-hcid="' + esc(c.id) + '">' +
+    var agencia = isAgencyOffer(o);
+    return '<div class="md-grid">' +
+        fieldBlock('Qui loue',
+          selectHtml(VENDEURS_HOME, o.tipoVendedor, 'tipoVendedor', ' data-ho-sel="tipoVendedor"')) +
+        (agencia ? fieldBlock('Quelle agence', contactSelectHtml(o.contactId, 'data-ho-sel="contactId"', true)) : '') +
+      '</div>' +
+      (agencia && c ? '<div class="hf-contact" data-hcid="' + esc(c.id) + '">' +
         '<div class="md-grid">' +
           fieldBlock('Téléphone de l’agence', '<input class="input" data-hcf="telefono" value="' +
             esc(c.telefono) + '" placeholder="03…" inputmode="tel">') +
@@ -4844,14 +4685,16 @@
         '<p class="md-hint">Modifié ici, c’est modifié pour toutes les annonces de ' +
           esc(contactLabel(c)) + '.</p>' +
       '</div>' : '') +
-      '<div class="md-grid">' +
-        fieldBlock('Interlocuteur pour cette annonce', '<input class="input" data-ho="agencia" value="' +
-          esc(o.agencia) + '" placeholder="Nom (propriétaire, agent…)">') +
-        fieldBlock('Son téléphone', '<input class="input" data-ho="telefono" value="' +
+      (agencia && !c ? '<p class="md-hint">Choisis l’agence, ou « ＋ Nouvelle agence… » ' +
+        'pour l’ajouter à la liste.</p>' : '') +
+      (agencia ? '' : '<div class="md-grid">' +
+        fieldBlock('Nom du contact', '<input class="input" data-ho="agencia" value="' +
+          esc(o.agencia) + '" placeholder="Propriétaire, colocataire…">') +
+        fieldBlock('Téléphone', '<input class="input" data-ho="telefono" value="' +
           esc(o.telefono) + '" placeholder="06…" inputmode="tel">') +
-        fieldBlock('Son mail', '<input class="input" data-ho="email" value="' +
+        fieldBlock('Mail', '<input class="input" data-ho="email" value="' +
           esc(o.email) + '" placeholder="nom@…" inputmode="email" spellcheck="false">') +
-      '</div>';
+      '</div>');
   }
 
   function openHomeOffer(id) {
@@ -4887,8 +4730,6 @@
           fieldBlock('DPE', selectHtml(DPE, o.dpe, 'dpe', ' data-ho-sel="dpe"')) +
           fieldBlock('Libre à partir de', '<input class="input" data-ho="disponible" value="' +
             esc(o.disponible) + '" placeholder="Ex. : 1er octobre">') +
-          fieldBlock('Qui loue',
-            selectHtml(VENDEURS_HOME, o.tipoVendedor, 'tipoVendedor', ' data-ho-sel="tipoVendedor"')) +
           fieldBlock('Statut', selectHtml(HOME_STATUTS, o.estado, 'estado', ' data-ho-sel="estado"')) +
           fieldBlock('Note globale', selectHtml(NOTES, o.nota, 'nota', ' data-ho-sel="nota"')) +
         '</div>' +
@@ -4920,16 +4761,10 @@
       '</section>' +
 
       '<section class="md-block">' +
-        '<h3 class="md-h">Mes critères</h3>' +
-        '<div id="home-crit-list"></div>' +
-      '</section>' +
-
-      '<section class="md-block">' +
         '<h3 class="md-h">À demander et vérifier pendant la visite</h3>' +
         '<div id="home-insp"></div>' +
       '</section>';
 
-    renderHomeCritList(o);
     renderInspections('home', o.id, 'home-insp');
 
     $('home-modal').hidden = false;
@@ -4999,40 +4834,10 @@
     });
   }
 
-  /** Los criterios de la seccion 2, uno por linea, para esta oferta. */
-  function renderHomeCritList(o) {
-    var crits = criteriaOf('home');
-    if (!crits.length) {
-      $('home-crit-list').innerHTML = '<p class="empty" style="margin:0">Aucun crit\u00e8re pour ' +
-        'l\u2019instant : ajoute-les dans la section 2 et ils appara\u00eetront ici.</p>';
-      return;
-    }
-    var s = scoreOf('home', o.id);
-    $('home-crit-list').innerHTML =
-      '<p class="md-hint">' + s.ok + ' sur ' + s.total + ' crit\u00e8res remplis' +
-        (s.ko ? ' \u00b7 ' + s.ko + ' non' : '') + '</p>' +
-      crits.map(function (c, i) {
-        return '<div class="md-row md-critrow" data-critid="' + esc(c.id) + '">' +
-          '<div class="md-row-main">' +
-            '<span class="md-critname">' + esc(critLabel(c, i)) +
-              (c.importancia === 'Haute' ? ' <span class="th-must">!</span>' : '') + '</span>' +
-            (c.detalle ? '<span class="md-critdet">' + esc(c.detalle) + '</span>' : '') +
-          '</div>' +
-          '<div class="md-row-side">' +
-            selectHtml(VERDICTS, verdictOf(o.id, c.id), 'verdict', ' data-hcrit="1"') +
-          '</div>' +
-        '</div>';
-      }).join('');
-  }
-
   function updateHomeFoot(o) {
     var insp = inspectionItems('home', o.id);
     var done = insp.filter(function (r) { return r.done === 'si'; }).length;
-    var s = scoreOf('home', o.id);
-    $('home-modal-foot').textContent = [
-      s.total ? s.ok + '/' + s.total + ' crit\u00e8res' : '',
-      insp.length ? done + '/' + insp.length + ' points de visite' : ''
-    ].filter(Boolean).join(' \u00b7 ');
+    $('home-modal-foot').textContent = insp.length ? done + '/' + insp.length + ' points de visite' : '';
   }
 
   function closeHomeOffer() {
@@ -5046,8 +4851,26 @@
   }
 
   $('home-modal').addEventListener('click', function (e) {
-    if (e.target.closest('[data-close-home]')) closeHomeOffer();
+    if (e.target.closest('[data-close-home]')) return closeHomeOffer();
+    if (e.target.closest('[data-del-home]') && openHomeId) {
+      if (deleteHomeOffer(openHomeId)) closeHomeOffer();
+    }
   });
+
+  /** Borra un anuncio con su lista de visita y sus casillas. Pide confirmacion. */
+  function deleteHomeOffer(id) {
+    var row = byId(state.homeOffers, id);
+    if (!row) return false;
+    if (!confirm('Supprimer \u00ab ' + offerLabel(row) + ' \u00bb ? Elle dispara\u00eet aussi de ta feuille.')) return false;
+    state.homeOffers = state.homeOffers.filter(function (o) { return o.id !== id; });
+    state.inspections = state.inspections.filter(function (r) { return r.offerId !== id; });
+    state.checks = state.checks.filter(function (c) { return c.subjectId !== id; });
+    enqueue('offer-del:' + id, 'deleteHomeOffer', { id: id });
+    if (hm.sel === id) hm.sel = null;
+    if (hm.placing === id) hm.placing = null;
+    renderDomain('home');
+    return true;
+  }
 
   $('home-modal-body').addEventListener('input', function (e) {
     if (e.target.getAttribute('data-hcf')) return homeContactInput(e);
@@ -5058,6 +4881,7 @@
     o[field] = e.target.value;
     if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
     if (field === 'titulo') $('home-modal-title').textContent = offerLabel(o);
+    if (field === 'foto') $('home-foto-preview').innerHTML = homeFotoImgHtml(o);
     if (field === 'alquiler' || field === 'cargas' || field === 'superficie' || field === 'piezas') {
       $('home-modal-sub').textContent = homeModalSub(o);
     }
@@ -5081,18 +4905,6 @@
   });
 
   $('home-modal-body').addEventListener('change', function (e) {
-    var hcrit = e.target.getAttribute('data-hcrit');
-    if (hcrit) {
-      var critId = e.target.closest('[data-critid]').getAttribute('data-critid');
-      var row = checkRow('home', openHomeId, critId);
-      row.verdict = e.target.value;
-      e.target.setAttribute('data-tone', toneOf(VERDICTS, e.target.value));
-      enqueue('check:' + row.id, 'upsertCheck', row);
-      var o2 = byId(state.homeOffers, openHomeId);
-      if (o2) { renderHomeCritList(o2); updateHomeFoot(o2); }
-      return;
-    }
-
     if (e.target.getAttribute('data-ho-file')) {
       var file = e.target.files && e.target.files[0];
       if (file) useHomeFotoFile(file);
@@ -5125,6 +4937,8 @@
                   estado: HOME_STATUTS, nota: NOTES };
     e.target.setAttribute('data-tone', toneOf(lists[field] || NOTES, e.target.value));
     enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+    // Agence o no cambia lo que se pide debajo.
+    if (field === 'tipoVendedor') $('home-contact-block').innerHTML = homeContactBlockHtml(o);
   });
 
   wireInspections('home', 'home-modal-body', 'home-insp', function () { return openHomeId; }, function () {
@@ -5246,6 +5060,13 @@
     hm.zoneLayer = L.layerGroup().addTo(homeAllMap);
     hm.layer = L.layerGroup().addTo(homeAllMap);
     homeAllMap.on('click', function (e) {
+      if (hz.placing) {
+        var zp = byId(state.homeZones, hz.placing);
+        hz.placing = null;
+        if (zp) setZoneCenter(zp, e.latlng.lat, e.latlng.lng);
+        renderHomeZones();
+        return;
+      }
       if (!hm.placing) return;
       var o = byId(state.homeOffers, hm.placing);
       hm.placing = null;
@@ -5317,7 +5138,9 @@
     });
     fitHomeMap(false, pts);
 
-    $('home-map-hint').textContent = hm.placing
+    $('home-map-hint').textContent = hz.placing
+      ? 'Clique sur la carte pour placer le centre de « ' + zoneLabel(byId(state.homeZones, hz.placing)) + ' »'
+      : hm.placing
       ? 'Clique sur la carte pour placer « ' + offerLabel(byId(state.homeOffers, hm.placing)) + ' »'
       : (pts.length ? '' : 'Aucune annonce placée : ouvre-en une et clique sur « Placer ».');
     $('home-map-hint').hidden = !$('home-map-hint').textContent;
@@ -5399,9 +5222,10 @@
     box.innerHTML =
       '<div class="hm-detail" data-hm-id="' + esc(o.id) + '">' +
         '<button class="link-btn hm-back" type="button" data-hm-back="1">← Toutes les annonces</button>' +
-        '<div class="hm-photo">' + (fotoSrc(o.foto)
-          ? '<img src="' + esc(fotoSrc(o.foto)) + '" alt="" onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">'
-          : '<span aria-hidden="true">🏠</span>') + '</div>' +
+        '<div class="hm-photo" id="hm-photo">' + homeFotoImgHtml(o) + '</div>' +
+        '<input class="input hm-foto-url" data-hm-in="foto" value="' +
+          (/^data:/i.test(o.foto || '') ? '' : esc(o.foto)) + '" placeholder="Coller le lien d\u2019une image (aper\u00e7u)" ' +
+          'inputmode="url" spellcheck="false" aria-label="Lien de l\u2019image">' +
         '<h3 class="hm-title">' + esc(offerLabel(o)) + '</h3>' +
         '<p class="hm-zone"><span class="zone-dot" style="background:' + esc(zoneColor(z)) + '"></span>' +
           esc(z ? zoneLabel(z) : 'Sans zone') + '</p>' +
@@ -5413,6 +5237,12 @@
           .filter(Boolean).join(' · ') + '</p>' +
         '<div class="field hm-status"><label>Statut</label>' +
           selectHtml(HOME_STATUTS, o.estado, 'estado', ' data-hm-sel="estado"') + '</div>' +
+        '<div class="hm-who-row">' +
+          '<div class="field hm-status"><label>Qui loue</label>' +
+            selectHtml(VENDEURS_HOME, o.tipoVendedor, 'tipoVendedor', ' data-hm-sel="tipoVendedor"') + '</div>' +
+          (isAgencyOffer(o) ? '<div class="field hm-status"><label>Agence</label>' +
+            contactSelectHtml(o.contactId, 'data-hm-sel="contactId"', true) + '</div>' : '') +
+        '</div>' +
         '<div class="hm-acts">' +
           (o.enlace ? '<a class="hm-act" href="' + esc(normalizeUrl(o.enlace)) +
             '" target="_blank" rel="noopener">🔗 Voir l’annonce ↗</a>' : '') +
@@ -5427,6 +5257,7 @@
           '<button class="btn btn--primary btn--sm" type="button" data-hm-fiche="1">Fiche complète</button>' +
           '<button class="btn btn--sm" type="button" data-hm-place="1">📍 ' +
             (hasPoint(o) ? 'Déplacer' : 'Placer sur la carte') + '</button>' +
+          '<button class="btn btn--ghost btn--sm btn-danger" type="button" data-hm-del="1">Supprimer</button>' +
         '</div>' +
         (hasPoint(o) ? '<p class="md-hint">Tu peux aussi faire glisser son point sur la carte.</p>' : '') +
       '</div>';
@@ -5445,7 +5276,7 @@
         var st = byValue(HOME_STATUTS, o.estado);
         return '<button class="hm-item" type="button" data-hm-pick="' + esc(o.id) + '">' +
           '<span class="hm-item-img">' + (fotoSrc(o.foto) ? '<img src="' + esc(fotoSrc(o.foto)) +
-            '" alt="" loading="lazy" onerror="this.remove()">' : '🏠') + '</span>' +
+            '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '🏠') + '</span>' +
           '<span class="hm-item-main">' +
             '<span class="hm-item-title">' + esc(offerLabel(o)) + '</span>' +
             '<span class="hm-item-sub"><span class="zone-dot" style="background:' +
@@ -5486,6 +5317,7 @@
     if (pick) return selectHomeOffer(pick.getAttribute('data-hm-pick'), true);
     if (e.target.closest('[data-hm-back]')) { hm.sel = null; hm.placing = null; return syncHomeMarkers(); }
     if (e.target.closest('[data-hm-fiche]')) return openHomeOffer(hm.sel);
+    if (e.target.closest('[data-hm-del]')) return deleteHomeOffer(hm.sel);
     if (e.target.closest('[data-hm-place]')) {
       hm.placing = hm.sel;
       syncHomeMarkers();
@@ -5499,12 +5331,26 @@
     if (!field) return;
     var o = byId(state.homeOffers, hm.sel);
     if (!o) return;
-    o[field] = e.target.value;
-    e.target.setAttribute('data-tone', toneOf(HOME_STATUTS, e.target.value));
+    if (field === 'contactId' && e.target.value === '__new') {
+      var nc = askNewHomeContact();
+      if (nc) o.contactId = nc.id;
+    } else {
+      o[field] = e.target.value;
+    }
     enqueue('offer:' + o.id, 'upsertHomeOffer', o);
     // Refusee o ecartee: sale de la carta como de la tabla, salvo con el filtro abierto.
-    if (isHidden(o) && !showHidden) hm.sel = null;
+    if (field === 'estado' && isHidden(o) && !showHidden) hm.sel = null;
     renderDomain('home');
+  });
+
+  // El enlace de la imagen, pegado en el detalle: el aperçu cambia al momento.
+  $('home-map-side').addEventListener('input', function (e) {
+    if (e.target.getAttribute('data-hm-in') !== 'foto') return;
+    var o = byId(state.homeOffers, hm.sel);
+    if (!o) return;
+    o.foto = e.target.value.trim();
+    enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+    $('hm-photo').innerHTML = homeFotoImgHtml(o);
   });
 
   $('home-map-side').addEventListener('mouseover', function (e) {
@@ -5520,19 +5366,19 @@
   });
 
   // =====================================================================
-  //  Mis zonas
+  //  Mis zonas (plegadas debajo de la tabla de agencias)
+  //  El centro se coloca en la carta principal: no hay segunda carta.
   // =====================================================================
 
-  var hz = { map: null, layer: null, placing: null, fitKey: '' };
+  var hz = { placing: null };
 
   function renderHomeZones() {
     var box = $('home-zones');
     var rows = state.homeZones;
-    $('home-zones-count').textContent = rows.length
-      ? rows.length + (rows.length === 1 ? ' zone' : ' zones') : '';
+    $('home-zones-count').textContent = rows.length ? String(rows.length) : '';
     if (!rows.length) {
       box.innerHTML = '<p class="empty" style="margin:0">Aucune zone. Ajoute les quartiers où tu cherches ' +
-        '(Krutenau, Neudorf, Schiltigheim…).</p>';
+        '(Krutenau, Neudorf, Schiltigheim…) : ils servent de filtre au-dessus de la carte.</p>';
       return;
     }
     box.innerHTML = rows.map(function (z, i) {
@@ -5550,8 +5396,6 @@
           return '<button class="hz-color' + (c === color ? ' is-on' : '') + '" type="button" ' +
             'data-zcolor="' + c + '" style="background:' + c + '" aria-label="Couleur ' + c + '"></button>';
         }).join('') + '</div>' +
-        '<textarea class="cell-input" data-zf="notas" rows="1" placeholder="Pourquoi cette zone, les transports, l’ambiance…">' +
-          esc(z.notas) + '</textarea>' +
         '<div class="hz-geo">' +
           '<button class="btn btn--sm" type="button" data-zgeo="1">🔎 Chercher le nom</button>' +
           '<button class="btn btn--sm" type="button" data-zplace="1">📍 ' +
@@ -5561,31 +5405,6 @@
         '</div>' +
       '</div>';
     }).join('');
-    autoGrowAll(box);
-  }
-
-  function initZonesMap() {
-    var box = $('home-zones-map');
-    if (hz.map) {
-      setTimeout(function () { if (hz.map) { hz.map.invalidateSize(); hz.fitKey = ''; syncZonesMap(); } }, 60);
-      return;
-    }
-    if (typeof L === 'undefined') {
-      box.innerHTML = '<p class="empty" style="margin:0">La carte n’a pas pu se charger.</p>';
-      return;
-    }
-    hz.map = L.map(box, { scrollWheelZoom: true }).setView(STRASBOURG, 12);
-    tileLayer().addTo(hz.map);
-    hz.layer = L.layerGroup().addTo(hz.map);
-    hz.map.on('click', function (e) {
-      if (!hz.placing) return;
-      var z = byId(state.homeZones, hz.placing);
-      hz.placing = null;
-      if (z) setZoneCenter(z, e.latlng.lat, e.latlng.lng);
-      renderHomeZones();
-      syncZonesMap();
-    });
-    setTimeout(function () { if (hz.map) { hz.map.invalidateSize(); hz.fitKey = ''; syncZonesMap(); } }, 80);
   }
 
   function setZoneCenter(z, lat, lon) {
@@ -5593,41 +5412,18 @@
     z.lon = round6(lon);
     if (!z.radio) z.radio = '1000';
     enqueue('hzone:' + z.id, 'upsertHomeZone', z);
+    hm.fitKey = '';
     syncHomeMarkers();
-  }
-
-  function syncZonesMap() {
-    $('home-zones-hint').textContent = hz.placing
-      ? 'Clique sur la carte pour placer le centre de « ' + zoneLabel(byId(state.homeZones, hz.placing)) + ' »'
-      : '';
-    $('home-zones-hint').hidden = !hz.placing;
-    if (!hz.map) return;
-    hz.layer.clearLayers();
-    var pts = [];
-    state.homeZones.forEach(function (z, i) {
-      if (!hasPoint(z)) return;
-      var pos = [Number(z.lat), Number(z.lon)];
-      pts.push(pos);
-      var c = L.circle(pos, { radius: Number(z.radio) || 1000, color: zoneColor(z), weight: 2,
-        fillColor: zoneColor(z), fillOpacity: 0.12 }).addTo(hz.layer);
-      if (c.bindTooltip) c.bindTooltip(zoneLabel(z, i), { permanent: true, direction: 'center', className: 'hm-zone-tip' });
-    });
-    // Los anuncios, en puntitos: ayudan a dibujar la zona alrededor.
-    state.homeOffers.forEach(function (o) {
-      if (!hasPoint(o)) return;
-      L.circleMarker([Number(o.lat), Number(o.lon)], { radius: 4, color: '#fff', weight: 1,
-        fillColor: zoneColor(zoneOf(o)), fillOpacity: 1, interactive: false }).addTo(hz.layer);
-    });
-    var key = pts.map(function (p) { return p.join(','); }).sort().join('|');
-    if (key === hz.fitKey) return;
-    hz.fitKey = key;
-    if (pts.length === 1) hz.map.setView(pts[0], 14);
-    else if (pts.length > 1 && hz.map.fitBounds) hz.map.fitBounds(pts, { padding: [40, 40] });
   }
 
   function zoneFromEvent(e) {
     var card = e.target.closest('[data-zid]');
     return card ? byId(state.homeZones, card.getAttribute('data-zid')) : null;
+  }
+
+  function showMap() {
+    var m = $('home-map');
+    if (m.scrollIntoView) m.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   $('home-zones').addEventListener('input', function (e) {
@@ -5636,9 +5432,8 @@
     var z = zoneFromEvent(e);
     if (!z) return;
     z[field] = field === 'radio' ? e.target.value.replace(/[^\d]/g, '') : e.target.value;
-    if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
     enqueue('hzone:' + z.id, 'upsertHomeZone', z);
-    if (field === 'radio' || field === 'name') { syncZonesMap(); syncHomeMarkers(); }
+    syncHomeMarkers();
   });
 
   $('home-zones').addEventListener('click', function (e) {
@@ -5648,29 +5443,26 @@
     if (color) {
       z.color = color;
       enqueue('hzone:' + z.id, 'upsertHomeZone', z);
-      renderHomeZones(); syncZonesMap(); renderDomain('home');
+      renderHomeZones(); syncHomeMarkers();
       return;
     }
     if (e.target.closest('[data-zplace]')) {
       hz.placing = hz.placing === z.id ? null : z.id;
-      renderHomeZones(); syncZonesMap();
+      hm.placing = null;
+      renderHomeZones(); syncHomeMarkers();
+      if (hz.placing) showMap();
       return;
     }
     if (e.target.closest('[data-zgeo]')) {
       var q = String(z.name || '').trim();
       if (!q) return alert('Donne d’abord un nom à la zone.');
-      $('home-zones-hint').hidden = false;
-      $('home-zones-hint').textContent = 'Recherche de « ' + q + ' »…';
       geocodeAddress(/strasbourg|bas-rhin|\d{5}/i.test(q) ? q : q + ', Strasbourg').then(function (pt) {
-        if (!pt) {
-          $('home-zones-hint').textContent = 'Introuvable : clique sur « Placer » puis sur la carte.';
-          return;
-        }
+        if (!pt) return alert('« ' + q + ' » introuvable : clique sur « Placer » puis sur la carte.');
         setZoneCenter(z, pt.lat, pt.lon);
-        renderHomeZones(); syncZonesMap();
-        if (hz.map) hz.map.setView([pt.lat, pt.lon], 14);
+        renderHomeZones();
+        showMap();
       }).catch(function () {
-        $('home-zones-hint').textContent = 'La recherche n’a pas répondu. Place-la à la main.';
+        alert('La recherche n’a pas répondu. Place la zone à la main.');
       });
       return;
     }
@@ -5682,8 +5474,9 @@
       // El backend tambien las vacia; aqui se hace para verlo ya.
       state.homeOffers.forEach(function (o) { if (o.zoneId === z.id) o.zoneId = ''; });
       if (hm.zone === z.id) hm.zone = '';
+      if (hz.placing === z.id) hz.placing = null;
       enqueue('hzone-del:' + z.id, 'deleteHomeZone', { id: z.id });
-      renderHomeZones(); syncZonesMap(); renderDomain('home');
+      renderDomain('home');
     }
   });
 
@@ -5696,64 +5489,68 @@
     };
     state.homeZones.push(row);
     enqueue('hzone:' + row.id, 'upsertHomeZone', row);
-    renderHomeZones();
+    $('home-zones-fold').open = true;
     renderDomain('home');
     focusLast('#home-zones [data-zf="name"]');
   });
 
   // =====================================================================
-  //  Mis contactos: agencias, propietarios
+  //  Las agencias: la tabla de debajo de la carta, de 10 en 10
   // =====================================================================
 
-  var HCONTACT_TIPOS = [
-    { value: '', label: '—', tone: 'todo' },
-    { value: 'Agence', label: 'Agence', tone: 'mid' },
-    { value: 'Propriétaire', label: 'Propriétaire', tone: 'good' },
-    { value: 'Bailleur social', label: 'Bailleur social', tone: 'good' },
-    { value: 'Résidence', label: 'Résidence', tone: 'mid' },
-    { value: 'Autre', label: 'Autre', tone: 'low' }
+  var HC_PAGE = 10;
+  var hc = { page: 0 };
+
+  var AGENCE_STATUTS = [
+    { value: '', label: 'À contacter', tone: 'todo' },
+    { value: 'Contactée', label: 'Contactée', tone: 'sent' },
+    { value: 'À relancer', label: 'À relancer', tone: 'progress' },
+    { value: 'Rendez-vous', label: 'Rendez-vous', tone: 'progress' },
+    { value: 'Dossier envoyé', label: 'Dossier envoyé', tone: 'progress' },
+    { value: 'Sans réponse', label: 'Sans réponse', tone: 'low' },
+    { value: 'Pas pour moi', label: 'Pas pour moi', tone: 'bad' }
   ];
 
   function renderHomeContacts() {
     var rows = state.homeContacts;
     var box = $('home-contacts');
+    var pages = Math.max(1, Math.ceil(rows.length / HC_PAGE));
+    hc.page = Math.min(Math.max(0, hc.page), pages - 1);
+    var contactees = rows.filter(function (c) { return c.estado; }).length;
     $('home-contacts-count').textContent = rows.length
-      ? rows.length + (rows.length === 1 ? ' contact' : ' contacts') : '';
+      ? rows.length + (rows.length === 1 ? ' agence' : ' agences') + ' · ' + contactees +
+        (contactees === 1 ? ' contactée' : ' contactées') : '';
 
-    // Los anuncios con una agencia escrita a mano y sin contacto: se pueden convertir.
+    // Las agencias escritas a mano en los anuncios: se pueden pasar a la tabla.
     var sueltos = orphanAgencies();
     var migrar = sueltos.length
       ? '<p class="callout hc-migrate">' + sueltos.length + ' agence(s) notée(s) dans tes annonces ' +
-        'n’ont pas encore de fiche contact (' + esc(sueltos.slice(0, 4).map(function (g) { return g.name; }).join(', ')) +
+        'ne sont pas encore dans la liste (' + esc(sueltos.slice(0, 4).map(function (g) { return g.name; }).join(', ')) +
         (sueltos.length > 4 ? '…' : '') + '). ' +
-        '<button class="btn btn--sm" type="button" data-hc-migrate="1">Les créer</button></p>'
+        '<button class="btn btn--sm" type="button" data-hc-migrate="1">Les ajouter</button></p>'
       : '';
 
     if (!rows.length) {
-      box.innerHTML = migrar + '<p class="empty">Aucun contact. Ajoute les agences que tu appelles, ' +
-        'avec leur numéro et leur mail.</p>';
+      box.innerHTML = migrar + '<p class="empty">Aucune agence. Ajoute celles que tu contactes : ' +
+        'tu pourras ensuite les choisir dans chaque annonce.</p>';
       return;
     }
+    var slice = rows.slice(hc.page * HC_PAGE, (hc.page + 1) * HC_PAGE);
     box.innerHTML = migrar + '<div class="table-wrap"><table class="grid">' +
       '<thead><tr>' +
-        '<th style="width:18%">Nom</th>' +
-        '<th style="width:12%">Type</th>' +
-        '<th style="width:14%">Interlocuteur</th>' +
-        '<th style="width:14%">Téléphone</th>' +
-        '<th style="width:17%">Mail</th>' +
-        '<th style="width:17%">Site / notes</th>' +
-        '<th style="width:64px">Annonces</th>' +
+        '<th style="width:28%">Agence</th>' +
+        '<th style="width:18%">Téléphone</th>' +
+        '<th style="width:24%">Mail</th>' +
+        '<th style="width:18%">État</th>' +
+        '<th style="width:70px">Annonces</th>' +
         '<th style="width:44px"><span class="sr-only">Actions</span></th>' +
       '</tr></thead><tbody>' +
-      rows.map(function (c) {
+      slice.map(function (c) {
         var n = state.homeOffers.filter(function (o) { return o.contactId === c.id; }).length;
         var tel = String(c.telefono || '').replace(/[^\d+]/g, '');
         return '<tr data-hcid="' + esc(c.id) + '">' +
-          '<td data-label="Nom"><input class="cell-input" data-hcf="name" value="' + esc(c.name) +
+          '<td data-label="Agence"><input class="cell-input" data-hcf="name" value="' + esc(c.name) +
             '" placeholder="Ex. : Orpi Esplanade"></td>' +
-          '<td data-label="Type">' + selectHtml(HCONTACT_TIPOS, c.tipo, 'tipo', ' data-hcf="tipo"') + '</td>' +
-          '<td data-label="Interlocuteur"><input class="cell-input" data-hcf="persona" value="' +
-            esc(c.persona) + '" placeholder="Prénom Nom"></td>' +
           '<td data-label="Téléphone"><div class="cell-sub cell-sub--main">' +
             '<input class="cell-input" data-hcf="telefono" value="' + esc(c.telefono) +
               '" placeholder="03…" inputmode="tel">' +
@@ -5764,18 +5561,19 @@
               '" placeholder="contact@…" inputmode="email" spellcheck="false">' +
             (c.email ? '<a class="link-out" href="mailto:' + esc(c.email) + '" title="Écrire">✉️</a>' : '') +
           '</div></td>' +
-          '<td data-label="Site / notes">' +
-            '<div class="cell-sub cell-sub--main"><input class="cell-input" data-hcf="web" value="' + esc(c.web) +
-              '" placeholder="Site web" inputmode="url" spellcheck="false">' + linkOutHtml(c.web) + '</div>' +
-            '<textarea class="cell-sub-input" data-hcf="notas" rows="1" placeholder="Notes, adresse, horaires…">' +
-              esc(c.notas) + '</textarea>' +
-          '</td>' +
+          '<td data-label="État">' + selectHtml(AGENCE_STATUTS, c.estado, 'estado', ' data-hcf="estado"') + '</td>' +
           '<td data-label="Annonces"><span class="cell-plain">' + n + '</span></td>' +
           '<td class="cell-actions"><button class="row-del" type="button" data-hcdel="1" ' +
-            'aria-label="Retirer ce contact">×</button></td>' +
+            'aria-label="Retirer cette agence">×</button></td>' +
         '</tr>';
-      }).join('') + '</tbody></table></div>';
-    autoGrowAll(box);
+      }).join('') + '</tbody></table></div>' +
+      (pages > 1 ? '<div class="pager">' +
+        '<button class="btn btn--sm" type="button" data-hc-page="' + (hc.page - 1) + '"' +
+          (hc.page === 0 ? ' disabled' : '') + '>← Précédentes</button>' +
+        '<span class="count-hint">Page ' + (hc.page + 1) + ' / ' + pages + '</span>' +
+        '<button class="btn btn--sm" type="button" data-hc-page="' + (hc.page + 1) + '"' +
+          (hc.page >= pages - 1 ? ' disabled' : '') + '>Suivantes →</button>' +
+      '</div>' : '');
   }
 
   /** Agencias escritas a mano en los anuncios que aun no tienen contacto. */
@@ -5783,38 +5581,46 @@
     var groups = {};
     state.homeOffers.forEach(function (o) {
       if (o.contactId || !String(o.agencia || '').trim()) return;
+      if (o.tipoVendedor && o.tipoVendedor !== 'Agence') return;
       var k = normKey(o.agencia);
       (groups[k] = groups[k] || { name: o.agencia.trim(), offers: [] }).offers.push(o);
     });
     return Object.keys(groups).map(function (k) { return groups[k]; });
   }
 
-  /** Comun a la tabla de contactos y al bloque de contacto de la ficha. */
+  /** Comun a la tabla de agencias y al bloque de la agencia en la ficha. */
   function homeContactInput(e) {
     var field = e.target.getAttribute('data-hcf');
     var tr = e.target.closest('[data-hcid]');
     var c = tr && byId(state.homeContacts, tr.getAttribute('data-hcid'));
     if (!c) return;
     c[field] = e.target.value;
-    if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
-    if (e.target.tagName === 'SELECT') e.target.setAttribute('data-tone', toneOf(HCONTACT_TIPOS, e.target.value));
-    if (field === 'web') refreshLinkOut(e.target);
+    if (e.target.tagName === 'SELECT') e.target.setAttribute('data-tone', toneOf(AGENCE_STATUTS, e.target.value));
     enqueue('hcontact:' + c.id, 'upsertHomeContact', c);
     renderHomeMapSide();
+    if (field === 'estado') {
+      var cnt = $('home-contacts-count');
+      var k = state.homeContacts.filter(function (x) { return x.estado; }).length;
+      cnt.textContent = cnt.textContent.replace(/\d+ contact\S*$/, k + (k === 1 ? ' contactée' : ' contactées'));
+    }
   }
 
   $('home-contacts').addEventListener('input', function (e) {
     if (e.target.getAttribute('data-hcf') && e.target.tagName !== 'SELECT') homeContactInput(e);
   });
   $('home-contacts').addEventListener('change', function (e) {
-    if (e.target.getAttribute('data-hcf') && e.target.tagName === 'SELECT') homeContactInput(e);
+    var f = e.target.getAttribute('data-hcf');
+    if (f && e.target.tagName === 'SELECT') return homeContactInput(e);
     // Al salir del campo se repinta: aparecen el telefono y el mail clicables.
-    else if (e.target.getAttribute('data-hcf') === 'telefono' || e.target.getAttribute('data-hcf') === 'email') {
-      renderHomeContacts();
-    }
+    if (f === 'telefono' || f === 'email') renderHomeContacts();
   });
 
   $('home-contacts').addEventListener('click', function (e) {
+    var pg = e.target.getAttribute('data-hc-page');
+    if (pg !== null && pg !== undefined && !e.target.disabled) {
+      hc.page = Number(pg);
+      return renderHomeContacts();
+    }
     if (e.target.getAttribute('data-hc-migrate')) {
       var nuevos = 0;
       orphanAgencies().forEach(function (g) {
@@ -5828,12 +5634,12 @@
         }
         g.offers.forEach(function (o) {
           o.contactId = c.id;
+          if (!o.tipoVendedor) o.tipoVendedor = 'Agence';
           enqueue('offer:' + o.id, 'upsertHomeOffer', o);
         });
       });
-      renderHomeContacts();
       renderDomain('home');
-      return alert(nuevos + ' contact(s) créé(s), et les annonces leur sont rattachées.');
+      return alert(nuevos + ' agence(s) ajoutée(s), et les annonces y sont rattachées.');
     }
     if (!e.target.getAttribute('data-hcdel')) return;
     var id = e.target.closest('[data-hcid]').getAttribute('data-hcid');
@@ -5841,11 +5647,10 @@
     if (!c) return;
     var n = state.homeOffers.filter(function (o) { return o.contactId === id; }).length;
     if (!confirm('Retirer « ' + contactLabel(c) + ' » ?' +
-        (n ? ' Ses ' + n + ' annonce(s) restent, sans contact.' : ''))) return;
+        (n ? ' Ses ' + n + ' annonce(s) restent, sans agence.' : ''))) return;
     state.homeContacts = state.homeContacts.filter(function (r) { return r.id !== id; });
     state.homeOffers.forEach(function (o) { if (o.contactId === id) o.contactId = ''; });
     enqueue('hcontact-del:' + id, 'deleteHomeContact', { id: id });
-    renderHomeContacts();
     renderDomain('home');
   });
 
@@ -5853,7 +5658,6 @@
     if (!e.target.getAttribute || !e.target.getAttribute('data-add-hcontact')) return;
     newHomeContact('');
     renderHomeContacts();
-    renderSubCounts();
     focusLast('#home-contacts [data-hcf="name"]');
   });
 
@@ -5867,23 +5671,15 @@
   }
 
   function renderLogement() {
-    renderSites('home');
-    renderCriteria('home');
+    hc.page = 0;
     renderHomeZones();
     renderHomeContacts();
-    renderHomeOffers();
-    renderHomeCompare();
     syncHomeMarkers();
-    syncZonesMap();
   }
 
   wireSites('veh');
-  wireSites('home');
   wireCriteria('veh');
-  wireCriteria('home');
   wireOffers('veh', 'veh-offers', 'data-void', 'data-vofiche', 'data-vodel');
-  wireOffers('home', 'home-offers', 'data-hoid', 'data-hofiche', 'data-hodel');
-  wireOffers('home', 'home-compare', 'data-hoid', 'data-hofiche-c', 'data-hodel-c');
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
@@ -5891,7 +5687,7 @@
     if (!$('home-modal').hidden) return closeHomeOffer();
     if (hm.placing || hz.placing) {
       hm.placing = null; hz.placing = null;
-      syncHomeMarkers(); renderHomeZones(); syncZonesMap();
+      syncHomeMarkers(); renderHomeZones();
     }
   });
 
