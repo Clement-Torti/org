@@ -1188,6 +1188,13 @@ check('« Écartée » existe dans les deux listes de statuts',
   /HOME_STATUTS = \[[\s\S]*?value: ST_ECARTEE/.test(appJs));
 check('un bouton révèle les masquées dans chaque volet', /data-toggle-hidden-d/.test(appJs));
 
+console.log('\n== le cache du navigateur ne mélange pas deux versions ==');
+// Ya paso: un index.html nuevo con el app.js viejo de la cache reventaba al
+// arrancar (un listener sobre un id que el HTML nuevo ya no tiene).
+const vJs = (html.match(/assets\/app\.js\?v=([\w.-]+)/) || [])[1];
+const vCss = (html.match(/assets\/styles\.css\?v=([\w.-]+)/) || [])[1];
+check('app.js et styles.css sont chargés avec un numéro de version', !!vJs && vJs === vCss, { vJs, vCss });
+
 // ------- 12. y por ultimo, que la pagina arranque de verdad
 // Vive en su propio fichero porque necesita un DOM de mentira y esperas.
 console.log('\n== el frontend arranca (tools/check-boot.js) ==');

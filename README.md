@@ -146,6 +146,11 @@ tools/              comprobación del contrato entre la página y el script
 template.docx       el documento original, como referencia del diseño
 ```
 
+**Versión de los ficheros.** `index.html` carga `assets/app.js?v=…` y
+`assets/styles.css?v=…`. **Hay que subir ese número en cada cambio** de esos dos
+ficheros: si no, el navegador (o la caché de GitHub Pages) puede servir el `index.html`
+nuevo con el `app.js` viejo, y la página no arranca (`Cannot read properties of null`).
+
 `node tools/check-contract.js` (sin instalar nada, y arrastra a `tools/check-boot.js`)
 comprueba los invariantes que ya se rompieron alguna vez:
 
