@@ -237,7 +237,9 @@ arrastrando el marcador; se guarda como `lat`/`lon` en la hoja.
 | `VehModels` | `id`, `profileId`, `position`, `marca`, `modelo`, `motor`, `anos`, `precioMin`, `precioMax`, `imagen`, `notas` |
 | `Checks` | `id`, `profileId`, `domain`, `subjectId`, `criterionId`, `verdict`, `nota` |
 | `VehOffers` | `id`, `profileId`, `modelId`, `position`, `fecha`, `titulo`, `vendedor`, `tipoVendedor`, `precio`, `km`, `ano`, `estadoVeh`, `controlTecnico`, `enlace`, `telefono`, `ubicacion`, `estado`, `nota`, `notaComentario`, `proximaAccion` |
-| `HomeOffers` | `id`, `profileId`, `position`, `fecha`, `titulo`, `agencia`, `tipoVendedor`, `alquiler`, `cargas`, `superficie`, `piezas`, `planta`, `muebles`, `dpe`, `disponible`, `enlace`, `telefono`, `ubicacion`, `lat`, `lon`, `estado`, `nota`, `notaComentario`, `proximaAccion` |
+| `HomeOffers` | `id`, `profileId`, `position`, `fecha`, `titulo`, `agencia`, `tipoVendedor`, `alquiler`, `cargas`, `superficie`, `piezas`, `planta`, `muebles`, `dpe`, `disponible`, `enlace`, `telefono`, `ubicacion`, `lat`, `lon`, `estado`, `nota`, `notaComentario`, `proximaAccion`, `zoneId`, `contactId`, `foto`, `email` |
+| `HomeZones` | `id`, `profileId`, `position`, `name`, `color`, `lat`, `lon`, `radio`, `notas` |
+| `HomeContacts` | `id`, `profileId`, `position`, `name`, `tipo`, `persona`, `telefono`, `email`, `web`, `direccion`, `notas` |
 | `Inspections` | `id`, `profileId`, `domain`, `offerId`, `position`, `item`, `done`, `nota` |
 | `Contacts` | `id`, `profileId`, `applicationId`, `position`, `name`, `role`, `email`, `phone` |
 | `Drafts` | `id`, `profileId`, `position`, `kind`, `name`, `subject`, `body` |
@@ -356,19 +358,38 @@ candidaturas; borrar un perfil borra todo lo suyo.
 
 ### Pestaña Logement
 
-1. **Dónde buscar** — SeLoger, Leboncoin, PAP, Bien'ici, agencias, colocación, grupos de
-   Facebook, y lo que de verdad desbloquea un alquiler en Francia sin historial local:
-   **DossierFacile** (expediente oficial gratuito) y **Visale** (avalista del Estado),
-   más la simulación de la ayuda de la CAF.
-2. **Mis criterios** — igual que en la otra pestaña, con once ya escritos.
-3. **Los anuncios** — alquiler y gastos (con el **total** calculado), superficie, piezas,
-   quién alquila, estado y nota. La **ficha** lleva el DPE, la planta, si está amueblado,
-   la fecha de disponibilidad, **su propio mapa** para posar el punto, los criterios uno
-   por uno, y la lista de **22 puntos para la visita** (humedad, ruido a distintas horas,
-   presión del agua, qué cubren los gastos, obras previstas, estado de lugar…).
-4. **Comparar** — las mismas ofertas en tablero, una columna por criterio, con su score.
-5. **El mapa** — todas las ofertas situadas, con el alquiler en la etiqueta. Al pasar por
-   una fila del tablero, su punto se resalta; al hacer clic en un punto, se abre su ficha.
+La **página principal es la carta**, centrada en Estrasburgo. Las otras partes van en
+sous-onglets: Carte · Annonces · Zones · Contacts · Comparer · Préparer.
+
+1. **La carta** — cada anuncio situado es una pastilla con el alquiler total, del color de
+   su zona (rellena en cuanto el anuncio está contactado). Encima, un filtro por zona; los
+   círculos de las zonas se dibujan detrás. A la derecha (debajo en el móvil), la lista de
+   anuncios con su miniatura; al pinchar uno —en la lista o en el mapa— el panel enseña su
+   **detalle**: foto, precio (alquiler + gastos), superficie, **estado** (modificable ahí
+   mismo: contactée, visite prévue…), enlace al anuncio, **teléfono y mail** del contacto
+   (los del anuncio si los tiene, si no los de su agencia), la próxima acción, y los botones
+   *Fiche complète* y *Placer sur la carte* (clic en el mapa). El punto del anuncio elegido
+   se puede arrastrar. *+ Ajouter une annonce* la crea en la zona filtrada y abre su ficha.
+2. **Los anuncios** — una tabla **por zona** (y «Sans zone» al final), con miniatura,
+   alquiler y gastos (con el **total**), superficie, zona, contacto, estado y nota.
+3. **Las zonas** — nombre, color, notas y, si se quiere, un círculo en el mapa: se busca
+   el nombre (Nominatim, se añade «Strasbourg» si no lleva ciudad) o se pulsa *Placer* y
+   se pincha en el mapa; el radio en metros da el tamaño. Borrar una zona no borra sus
+   anuncios: se quedan sin zona.
+4. **Los contactos** — agencias, propietarios, bailleurs: nombre, tipo, interlocutor,
+   teléfono, mail, web y notas, con cuántos anuncios tiene cada uno. Un anuncio apunta a
+   un contacto (`contactId`); desde la ficha se puede crear uno nuevo y editar su teléfono
+   y mail. Si hay anuncios con una agencia escrita a mano (la columna `agencia` de antes),
+   un botón crea los contactos que faltan y les engancha esos anuncios.
+5. **Comparar** — las ofertas en tablero, una columna por criterio, con su score.
+6. **Préparer** — dónde buscar (SeLoger, Leboncoin, PAP, **DossierFacile**, **Visale**,
+   CAF…) y mis criterios (once ya escritos).
+
+La **ficha** de un anuncio lleva la **foto miniatura** (una URL, o una imagen elegida en
+el aparato o pegada con Ctrl+V: se reduce a 220 px en JPEG antes de guardarse, porque una
+celda de Sheets admite 50 000 caracteres), zona, fecha, DPE, planta, amueblado,
+disponibilidad, el contacto, **su propio mapa** para posar el punto, los criterios uno por
+uno y la lista de **22 puntos para la visita**.
 
 Las listas de revisión **no ocupan ni una fila** en la hoja hasta que se toca algo: se ven
 desde el primer momento, y se guardan enteras de una vez al marcar la primera casilla.

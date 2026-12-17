@@ -666,7 +666,13 @@ const HOOKS = ['data-field', 'data-cfield', 'data-cofield', 'data-cocheck', 'dat
                'data-mq', 'data-mq-sel', 'data-ml', 'data-mc', 'data-qfield', 'data-qsel',
                // véhicule et logement
                'data-sfield', 'data-insp', 'data-vo', 'data-vo-sel', 'data-ho', 'data-ho-sel',
-               'data-crit', 'data-hcrit'];
+               'data-crit', 'data-hcrit',
+               // logement : zones, contacts, photo, statut depuis la carte
+               'data-zf', 'data-hcf', 'data-ho-file', 'data-hm-sel'];
+
+// Los desplegables de zona y de contacto los pinta una funcion que recibe el
+// atributo: se comprueba cada llamada en vez del <select> generico.
+const BUILDERS = ['zoneSelectHtml', 'contactSelectHtml'];
 
 // Las dos direcciones se guardan por su propio listener, no por un data-*.
 const ADDRESS_INPUTS = ['md-address', 'home-address'];
@@ -675,7 +681,12 @@ const controles = [...appJs.matchAll(/<(input|textarea|select)\b[^>]*/g)]
   .map(m => m[0])
   .filter(t => !/type="(button|submit)"/.test(t));
 
-const sinHook = controles.filter(t => !HOOKS.some(h => t.indexOf(h + '=') >= 0));
+const sinHook = controles.filter(t => !HOOKS.some(h => t.indexOf(h + '=') >= 0))
+  .filter(t => t.indexOf("' + attr + '") < 0);
+const llamadas = [...appJs.matchAll(new RegExp('\\b(' + BUILDERS.join('|') + ")\\([^,]+,\\s*'([^']*)'", 'g'))];
+check('los desplegables de zona y de contacto se enganchan al guardado',
+  llamadas.length >= 4 && llamadas.every(m => HOOKS.some(h => m[2].indexOf(h + '=') >= 0)),
+  llamadas.map(m => m[1] + ': ' + m[2]));
 const excepciones = sinHook.filter(t => ADDRESS_INPUTS.some(id => t.indexOf('id="' + id + '"') >= 0));
 check('ningun campo pintado sin engancharse al guardado',
   sinHook.length === excepciones.length,
@@ -1136,6 +1147,37 @@ check('supprimer le profil ne laisse rien derrière',
   ['sites', 'criteria', 'vehModels', 'checks', 'vehOffers', 'homeOffers', 'inspections']
     .every(k => dv[k].length === 0),
   Object.keys(dv).map(k => k + ':' + dv[k].length).join(' '));
+
+console.log('\n== logement : zones et contacts, contre le simulateur ==');
+const Z = call('createProfile', { name: 'Zoé' }).data.profile;
+call('upsertHomeZone', { id: 'z1', profileId: Z.id, position: 10, name: 'Krutenau', color: '#E2694A',
+  lat: '48.578', lon: '7.758', radio: '800', notas: '' });
+call('upsertHomeContact', { id: 'hc1', profileId: Z.id, position: 10, name: 'Orpi', tipo: 'Agence',
+  persona: 'Julie', telefono: '0388000000', email: 'orpi@ex.fr', web: '', direccion: '', notas: '' });
+call('upsertHomeOffer', { id: 'hz-o1', profileId: Z.id, position: 10, titulo: 'T2', zoneId: 'z1',
+  contactId: 'hc1', foto: 'data:image/jpeg;base64,AAAA', email: 'x@y.fr' });
+let dz = call('loadProfile', { profileId: Z.id }).data;
+check('loadProfile ramène les zones et les contacts',
+  dz.homeZones.length === 1 && dz.homeContacts.length === 1 && dz.homeZones[0].radio === '800' &&
+  dz.homeContacts[0].telefono === '0388000000', { z: dz.homeZones, c: dz.homeContacts });
+check('l’annonce garde sa zone, son contact, sa photo et son mail',
+  dz.homeOffers[0].zoneId === 'z1' && dz.homeOffers[0].contactId === 'hc1' &&
+  dz.homeOffers[0].foto.indexOf('data:image/jpeg') === 0 && dz.homeOffers[0].email === 'x@y.fr',
+  dz.homeOffers[0]);
+check('les colonnes nouvelles sont au bout de HomeOffers',
+  schemaCols('HomeOffers').slice(-4).join(',') === 'zoneId,contactId,foto,email', schemaCols('HomeOffers'));
+call('deleteHomeZone', { id: 'z1' });
+call('deleteHomeContact', { id: 'hc1' });
+dz = call('loadProfile', { profileId: Z.id }).data;
+check('supprimer une zone ou un contact garde l’annonce, sans le lien',
+  dz.homeZones.length === 0 && dz.homeContacts.length === 0 && dz.homeOffers.length === 1 &&
+  dz.homeOffers[0].zoneId === '' && dz.homeOffers[0].contactId === '', dz.homeOffers[0]);
+call('upsertHomeZone', { id: 'z2', profileId: Z.id, position: 10, name: 'Neudorf' });
+call('upsertHomeContact', { id: 'hc2', profileId: Z.id, position: 10, name: 'Foncia' });
+call('deleteProfile', { id: Z.id });
+dz = call('loadProfile', { profileId: Z.id }).data;
+check('supprimer le profil emporte zones et contacts',
+  dz.homeZones.length === 0 && dz.homeContacts.length === 0 && dz.homeOffers.length === 0);
 
 console.log('\n== les annonces masquées marchent comme dans le suivi ==');
 check('les deux domaines réutilisent le même filtre',

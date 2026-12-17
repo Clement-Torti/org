@@ -344,19 +344,83 @@
 <!-- ========================== VOLET LOGEMENT ========================== -->
 <div class="pane" data-pane="logement" hidden>
 
-  <p class="doc-note">
-    Louer un logement : les sites, ce que tu cherches, les annonces, et la carte pour voir
-    d'un coup d'œil si c'est vraiment bien placé.
-  </p>
-
   <nav class="subnav" aria-label="Parties de la recherche de logement">
-    <button class="subnav-item" type="button" data-subtab="prep">🧭 Préparer</button>
+    <button class="subnav-item" type="button" data-subtab="map">🗺️ Carte<span class="subnav-count" data-subcount="logement:map"></span></button>
     <button class="subnav-item" type="button" data-subtab="offers">📋 Annonces<span class="subnav-count" data-subcount="logement:offers"></span></button>
+    <button class="subnav-item" type="button" data-subtab="zones">📍 Zones<span class="subnav-count" data-subcount="logement:zones"></span></button>
+    <button class="subnav-item" type="button" data-subtab="contacts">📇 Contacts<span class="subnav-count" data-subcount="logement:contacts"></span></button>
     <button class="subnav-item" type="button" data-subtab="compare">⚖️ Comparer</button>
-    <button class="subnav-item" type="button" data-subtab="map">🗺️ Carte</button>
+    <button class="subnav-item" type="button" data-subtab="prep">🧭 Préparer</button>
   </nav>
 
-  <!-- 1. Où chercher -->
+  <!-- La carte : la page principale du volet -->
+  <section aria-labelledby="h-home-map" data-subview="map">
+    <h2 id="h-home-map" class="sr-only">La carte des annonces</h2>
+    <div id="home-map-bar" class="hm-bar"></div>
+    <div class="hm-layout">
+      <div class="hm-map-wrap">
+        <div id="home-map" class="hm-map"></div>
+        <p id="home-map-hint" class="vis-map-hint"></p>
+      </div>
+      <aside id="home-map-side" class="hm-side" aria-label="Les annonces"></aside>
+    </div>
+  </section>
+
+  <!-- Les annonces, rangées par zone -->
+  <section aria-labelledby="h-home-offers" data-subview="offers">
+    <h2 id="h-home-offers" class="section">Les annonces</h2>
+    <p class="section-lead">
+      Rangées par zone. Clique sur la photo ou sur <strong>Fiche</strong> pour le détail : la photo,
+      le point sur la carte, le contact, et ce qu'il faut vérifier pendant la visite.
+    </p>
+    <div id="home-bar" class="tracking-bar"></div>
+    <div id="home-stats" class="stats"></div>
+    <div id="home-offers"></div>
+  </section>
+
+  <!-- Mes zones -->
+  <section aria-labelledby="h-home-zones" data-subview="zones">
+    <h2 id="h-home-zones" class="section">Mes zones</h2>
+    <p class="section-lead">
+      Les quartiers ou les communes où tu cherches. Chaque annonce appartient à une zone.
+      Pour dessiner une zone sur la carte, cherche son nom ou clique sur
+      <strong>📍 Placer</strong> puis sur la carte ; le rayon règle la taille du cercle.
+    </p>
+    <div class="hz-layout">
+      <div id="home-zones" class="hz-list"></div>
+      <div class="hm-map-wrap">
+        <div id="home-zones-map" class="hm-map hm-map--zones"></div>
+        <p id="home-zones-hint" class="vis-map-hint"></p>
+      </div>
+    </div>
+    <div class="table-foot">
+      <button class="btn btn--sm" type="button" data-add-zone="1">+ Ajouter une zone</button>
+      <span id="home-zones-count" class="count-hint"></span>
+    </div>
+  </section>
+
+  <!-- Mes contacts : agences, propriétaires… -->
+  <section aria-labelledby="h-home-contacts" data-subview="contacts">
+    <h2 id="h-home-contacts" class="section">Mes contacts</h2>
+    <p class="section-lead">
+      Les agences et les propriétaires, avec leur numéro et leur mail. Une annonce peut être
+      rattachée à un contact : son téléphone et son mail s'affichent alors sur la carte.
+    </p>
+    <div id="home-contacts"></div>
+    <div class="table-foot">
+      <button class="btn btn--sm" type="button" data-add-hcontact="1">+ Ajouter un contact</button>
+      <span id="home-contacts-count" class="count-hint"></span>
+    </div>
+  </section>
+
+  <!-- Comparer -->
+  <section aria-labelledby="h-home-compare" data-subview="compare">
+    <h2 id="h-home-compare" class="section">Comparer les annonces</h2>
+    <p class="section-lead">Les annonces côte à côte, une colonne par critère.</p>
+    <div id="home-compare"></div>
+  </section>
+
+  <!-- Préparer : où chercher -->
   <section aria-labelledby="h-home-sites" data-subview="prep">
     <h2 id="h-home-sites" class="section">1. Où chercher un logement</h2>
     <p class="section-lead">Les sites, les agences et le dossier à préparer :</p>
@@ -367,12 +431,12 @@
     </div>
   </section>
 
-  <!-- 2. Mes critères -->
+  <!-- Préparer : mes critères -->
   <section aria-labelledby="h-home-crit" data-subview="prep">
     <h2 id="h-home-crit" class="section">2. Mes critères</h2>
     <p class="section-lead">
-      Ce à quoi le logement doit répondre. Chaque critère devient une colonne du tableau de
-      comparaison, plus bas.
+      Ce à quoi le logement doit répondre. Chaque critère devient une colonne de l'onglet
+      Comparer.
     </p>
     <div class="table-wrap">
       <table class="grid">
@@ -392,37 +456,6 @@
       <button class="btn btn--sm" type="button" data-seed-criteria="home">Partir d'une liste toute faite</button>
       <span id="home-criteria-count" class="count-hint"></span>
     </div>
-  </section>
-
-  <!-- 3. Les annonces -->
-  <section aria-labelledby="h-home-offers" data-subview="offers">
-    <h2 id="h-home-offers" class="section">3. Les annonces</h2>
-    <p class="section-lead">
-      Clique sur <strong>Fiche</strong> pour le détail : la carte, et la liste de ce qu'il faut
-      demander et vérifier pendant la visite.
-    </p>
-    <div id="home-bar" class="tracking-bar"></div>
-    <div id="home-stats" class="stats"></div>
-    <div id="home-offers"></div>
-  </section>
-
-  <!-- 4. Comparer -->
-  <section aria-labelledby="h-home-compare" data-subview="compare">
-    <h2 id="h-home-compare" class="section">4. Comparer les annonces</h2>
-    <p class="section-lead">Les annonces côte à côte, une colonne par critère.</p>
-    <div id="home-compare"></div>
-  </section>
-
-  <!-- 5. La carte -->
-  <section aria-labelledby="h-home-map" data-subview="map">
-    <h2 id="h-home-map" class="section">5. Où elles sont</h2>
-    <p class="section-lead">
-      Toutes les annonces sur une carte. Le loyer s'affiche sur le point.
-    </p>
-    <div id="home-map" class="companies-map"></div>
-    <p class="md-hint" id="home-map-hint">
-      Ouvre la fiche d'une annonce et cherche son adresse pour la poser sur la carte.
-    </p>
   </section>
 </div><!-- /volet logement -->
 

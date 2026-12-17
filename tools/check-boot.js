@@ -158,7 +158,15 @@ const DATA = {
     cargas: '70', superficie: '45', piezas: '2', planta: '3e', muebles: 'Non meublé',
     dpe: 'D', disponible: 'octobre', enlace: 'https://sl.fr/x', telefono: '',
     ubicacion: 'rue de Zurich', lat: '48.58', lon: '7.75', estado: 'Visite prévue',
-    nota: '9', notaComentario: '', proximaAccion: '' }],
+    nota: '9', notaComentario: '', proximaAccion: '', zoneId: 'z1', contactId: 'hc1',
+    foto: 'data:image/jpeg;base64,AAAA', email: '' },
+    { id: 'ho2', profileId: 'P1', position: 20, titulo: 'Studio Neudorf', agencia: 'Foncia',
+      alquiler: '480', cargas: '', estado: '', zoneId: '', contactId: '', foto: '', email: '',
+      lat: '', lon: '', telefono: '' }],
+  homeZones: [{ id: 'z1', profileId: 'P1', position: 10, name: 'Krutenau', color: '#0E7C86',
+    lat: '48.578', lon: '7.758', radio: '800', notas: '' }],
+  homeContacts: [{ id: 'hc1', profileId: 'P1', position: 10, name: 'Orpi Esplanade', tipo: 'Agence',
+    persona: 'Julie', telefono: '03 88 00 00 00', email: 'orpi@ex.fr', web: '', direccion: '', notas: '' }],
   // A proposito, la lista de este anuncio esta A MEDIAS: solo una fila guardada.
   inspections: [{ id: 'vo1::0', profileId: 'P1', domain: 'veh', offerId: 'vo1',
     position: 10, item: 'Histovec', done: 'si', nota: '' }],
@@ -299,6 +307,42 @@ try {
   check('la lista de visita', (H('home-insp').match(/data-inspid/g) || []).length >= 20);
   check('el pie resume criterios y visita',
     T('home-modal-foot').indexOf('critères') > 0, T('home-modal-foot'));
+
+  console.log('\n== logement : la carte, les zones, les contacts ==');
+  check('la liste de la carte montre les deux annonces',
+    H('home-map-side').indexOf('data-hm-pick="ho1"') > 0 && H('home-map-side').indexOf('data-hm-pick="ho2"') > 0);
+  check('une annonce sans point est signalée', H('home-map-side').indexOf('non plac') > 0);
+  check('le filtre par zone', H('home-map-bar').indexOf('data-hm-zone="z1"') > 0 &&
+    H('home-map-bar').indexOf('data-hm-zone="-"') > 0);
+  const pick = target({ 'data-hm-pick': 'ho1' }, {});
+  pick.closest = (sel) => (sel === '[data-hm-pick]' ? pick : null);
+  let e7 = null;
+  try { fire('home-map-side', 'click', pick); } catch (e) { e7 = e; }
+  check('cliquer une annonce ouvre son détail', !e7 && H('home-map-side').indexOf('hm-detail') > 0,
+    e7 && e7.message);
+  const det = H('home-map-side');
+  check('le détail : prix, lien, téléphone et mail de l’agence',
+    det.indexOf('720 €') > 0 && det.indexOf('href="https://sl.fr/x"') > 0 &&
+    det.indexOf('href="tel:0388000000"') > 0 && det.indexOf('mailto:orpi@ex.fr') > 0, det.slice(0, 400));
+  check('le détail : la photo et le statut modifiable',
+    det.indexOf('data:image/jpeg') > 0 && det.indexOf('data-hm-sel="estado"') > 0 &&
+    det.indexOf('Visite prévue') > 0);
+  const antes7 = calls.length;
+  const selSt = target({ 'data-hm-sel': 'estado' }, {}, { tagName: 'SELECT', value: 'Contactée' });
+  try { fire('home-map-side', 'change', selSt); } catch (e) { e7 = e; }
+  await flushQueue();
+  check('changer le statut depuis la carte l’enregistre', !e7 &&
+    calls.slice(antes7).indexOf('upsertHomeOffer') >= 0, calls.slice(antes7));
+  check('les annonces rangées par zone',
+    H('home-offers').indexOf('Krutenau') > 0 && H('home-offers').indexOf('Sans zone') > 0 &&
+    H('home-offers').indexOf('data-hoid="ho2"') > 0);
+  check('les zones se pintan', H('home-zones').indexOf('data-zid="z1"') > 0);
+  check('les contacts se pintan, avec la proposition de créer Foncia',
+    H('home-contacts').indexOf('data-hcid="hc1"') > 0 && H('home-contacts').indexOf('data-hc-migrate') > 0);
+  check('la fiche montre la zone et le contact',
+    H('home-modal-body').indexOf('data-ho-sel="zoneId"') > 0 &&
+    H('home-modal-body').indexOf('data-hcf="telefono"') > 0 &&
+    H('home-modal-body').indexOf('data-ho-file') > 0);
 
   console.log('\n== un veredicto en la rejilla de modelos ==');
   const antes2 = calls.length;

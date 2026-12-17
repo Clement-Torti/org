@@ -70,7 +70,20 @@ var SCHEMA = {
   HomeOffers: ['id', 'profileId', 'position', 'fecha', 'titulo', 'agencia', 'tipoVendedor',
                'alquiler', 'cargas', 'superficie', 'piezas', 'planta', 'muebles', 'dpe',
                'disponible', 'enlace', 'telefono', 'ubicacion', 'lat', 'lon', 'estado',
-               'nota', 'notaComentario', 'proximaAccion'],
+               'nota', 'notaComentario', 'proximaAccion',
+               // La zona y el contacto (agencia) a los que pertenece el anuncio,
+               // la foto miniatura (URL, o imagen reducida en data:image/jpeg)
+               // y un email directo.
+               'zoneId', 'contactId', 'foto', 'email'],
+
+  // Zonas de interes donde buscar piso: un nombre, un color, y si se quiere
+  // un circulo en el mapa (centro lat/lon y radio en metros).
+  HomeZones: ['id', 'profileId', 'position', 'name', 'color', 'lat', 'lon', 'radio', 'notas'],
+
+  // Agencias y demas contactos de la busqueda de piso. Los anuncios apuntan
+  // aqui por contactId.
+  HomeContacts: ['id', 'profileId', 'position', 'name', 'tipo', 'persona', 'telefono',
+                 'email', 'web', 'direccion', 'notas'],
 
   // Lo que hay que preguntar y revisar antes de comprar un coche de segunda
   // mano o de firmar un alquiler. offerId es la oferta a la que pertenece.
@@ -168,6 +181,10 @@ function route(req) {
     case 'deleteVehOffer':    return deleteVehOffer(p.id);
     case 'upsertHomeOffer':   return { row: upsert('HomeOffers', p) };
     case 'deleteHomeOffer':   return deleteHomeOffer(p.id);
+    case 'upsertHomeZone':    return { row: upsert('HomeZones', p) };
+    case 'deleteHomeZone':    return deleteHomeZone(p.id);
+    case 'upsertHomeContact': return { row: upsert('HomeContacts', p) };
+    case 'deleteHomeContact': return deleteHomeContact(p.id);
     case 'upsertInspection':  return { row: upsert('Inspections', p) };
     case 'importRows':        return importRows(p);
     case 'deleteInspection':  return { removed: remove('Inspections', p.id) };
@@ -217,7 +234,7 @@ function setPresentation(id, text) {
 function deleteProfile(id) {
   ['Applications', 'JobTypes', 'Channels', 'Companies', 'Drafts',
    'Sites', 'Criteria', 'VehModels', 'Checks', 'VehOffers', 'HomeOffers', 'Inspections',
-   'VisitLists', 'Visits', 'TaskGroups', 'Tasks']
+   'HomeZones', 'HomeContacts', 'VisitLists', 'Visits', 'TaskGroups', 'Tasks']
   .concat(CHILDREN).forEach(function (name) {
     removeWhere(name, 'profileId', id);
   });
@@ -318,6 +335,18 @@ function deleteHomeOffer(id) {
   return { removed: remove('HomeOffers', id) };
 }
 
+/** Una zona no se lleva sus anuncios: solo dejan de tener zona. */
+function deleteHomeZone(id) {
+  clearWhere('HomeOffers', 'zoneId', id);
+  return { removed: remove('HomeZones', id) };
+}
+
+/** Un contacto tampoco: sus anuncios se quedan, sin agencia. */
+function deleteHomeContact(id) {
+  clearWhere('HomeOffers', 'contactId', id);
+  return { removed: remove('HomeContacts', id) };
+}
+
 /**
  * Escribe de golpe varias filas de UNA tabla. Lo usan las listas de revision:
  * cargar los 24 puntos de una lista son 24 filas, y mandarlas de una en una
@@ -358,6 +387,8 @@ function loadProfile(profileId) {
     checks:       readWhere('Checks', 'profileId', profileId),
     vehOffers:    sortBy(readWhere('VehOffers', 'profileId', profileId), 'position'),
     homeOffers:   sortBy(readWhere('HomeOffers', 'profileId', profileId), 'position'),
+    homeZones:    sortBy(readWhere('HomeZones', 'profileId', profileId), 'position'),
+    homeContacts: sortBy(readWhere('HomeContacts', 'profileId', profileId), 'position'),
     inspections:  sortBy(readWhere('Inspections', 'profileId', profileId), 'position'),
 
     visitLists:   sortBy(readWhere('VisitLists', 'profileId', profileId), 'position'),
@@ -467,6 +498,17 @@ function removeWhere(name, field, value) {
     }
   }
   return removed;
+}
+
+/** Vacia un campo en las filas que lo tengan a ese valor (enlaces rotos). */
+function clearWhere(name, field, value) {
+  var n = 0;
+  readWhere(name, field, value).forEach(function (row) {
+    row[field] = '';
+    upsert(name, row);
+    n++;
+  });
+  return n;
 }
 
 function rowIndexOf(sh, id) {

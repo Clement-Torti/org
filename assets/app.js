@@ -187,6 +187,8 @@
     checks: [],
     vehOffers: [],
     homeOffers: [],
+    homeZones: [],      // mis zonas de interes para el piso
+    homeContacts: [],   // agencias y propietarios
     inspections: [],
 
     // Visites e Installation
@@ -602,6 +604,9 @@
       state.checks = data.checks || [];
       state.vehOffers = data.vehOffers || [];
       state.homeOffers = data.homeOffers || [];
+      state.homeZones = data.homeZones || [];
+      state.homeContacts = data.homeContacts || [];
+      hm.sel = null; hm.placing = null; hz.placing = null;
       state.inspections = data.inspections || [];
       state.visitLists = data.visitLists || [];
       state.visits = data.visits || [];
@@ -1817,13 +1822,19 @@
   var SUBVIEWS = {
     emploi: ['setup', 'companies', 'tracking', 'interactions', 'spontanee'],
     vehicule: ['prep', 'models', 'offers'],
-    logement: ['prep', 'offers', 'compare', 'map']
+    logement: ['map', 'offers', 'zones', 'contacts', 'compare', 'prep']
   };
-  var SUBVIEW_DEFAULT = { emploi: 'tracking', vehicule: 'offers', logement: 'offers' };
+  var SUBVIEW_DEFAULT = { emploi: 'tracking', vehicule: 'offers', logement: 'map' };
 
-  /** Emploi conserva su clave de antes: asi nadie pierde la parte que tenia abierta. */
+  /**
+   * Emploi conserva su clave de antes: asi nadie pierde la parte que tenia abierta.
+   * Logement cambia de clave a proposito: la carta pasa a ser su pagina
+   * principal, y con la clave vieja todo el mundo seguiria en « Annonces ».
+   */
   function subViewKey(pane) {
-    return pane === 'emploi' ? 'estrasburgo.emploiView' : 'estrasburgo.view.' + pane;
+    if (pane === 'emploi') return 'estrasburgo.emploiView';
+    if (pane === 'logement') return 'estrasburgo.view.logement.v2';
+    return 'estrasburgo.view.' + pane;
   }
 
   function loadSubViews() {
@@ -1870,6 +1881,7 @@
     // Los mapas se miden mal mientras estan ocultos: hay que remedirlos.
     if (pane === 'emploi' && name === 'companies') initCompaniesMap();
     if (pane === 'logement' && name === 'map') { initHomeMap(); syncHomeMarkers(); }
+    if (pane === 'logement' && name === 'zones') { initZonesMap(); syncZonesMap(); }
   }
 
   /** El numerito de cada parte, para saber donde hay algo sin abrirla. */
@@ -1882,7 +1894,10 @@
       'emploi:spontanee': state.drafts.length,
       'vehicule:models': state.vehModels.length,
       'vehicule:offers': visibleApps(state.vehOffers).length,
-      'logement:offers': visibleApps(state.homeOffers).length
+      'logement:offers': visibleApps(state.homeOffers).length,
+      'logement:map': visibleApps(state.homeOffers).filter(hasPoint).length,
+      'logement:zones': state.homeZones.length,
+      'logement:contacts': state.homeContacts.length
     };
     Array.prototype.forEach.call(document.querySelectorAll('[data-subcount]'), function (el) {
       var n = counts[el.getAttribute('data-subcount')];
@@ -3840,7 +3855,7 @@
   /** La photo del modelo es una URL: la hoja no guarda ficheros. */
   function thumbHtml(url) {
     var v = String(url || '').trim();
-    if (!v) return '<span class="thumb thumb--empty" aria-hidden="true">\u1f697</span>';
+    if (!v) return '<span class="thumb thumb--empty" aria-hidden="true">\ud83d\ude97</span>';
     var safe = normalizeUrl(v);
     return '<a class="thumb" href="' + esc(safe) + '" target="_blank" rel="noopener" ' +
       'title="Ouvrir l\u2019image en grand">' +
@@ -4084,6 +4099,163 @@
     return a + (isNaN(c) ? 0 : c);
   }
 
+  // ---- zonas y contactos: lo que necesitan las demas partes del volet
+
+  var ZONE_COLORS = ['#E2694A', '#24406B', '#0E7C86', '#1B7A4B', '#9A6700', '#5B4B9A',
+                     '#A32C2C', '#C2185B'];
+  var ZONE_NONE_COLOR = '#8A8A8A';
+
+  function zoneOf(o) { return o && o.zoneId ? byId(state.homeZones, o.zoneId) : null; }
+  function contactOf(o) { return o && o.contactId ? byId(state.homeContacts, o.contactId) : null; }
+
+  function zoneLabel(z, i) {
+    return (z && z.name && z.name.trim()) || 'Zone ' + ((i == null ? state.homeZones.indexOf(z) : i) + 1);
+  }
+  function zoneColor(z) {
+    return (z && /^#[0-9a-f]{6}$/i.test(z.color || '')) ? z.color : (z ? ZONE_COLORS[0] : ZONE_NONE_COLOR);
+  }
+  function contactLabel(c) {
+    return (c && c.name && c.name.trim()) || 'Contact sans nom';
+  }
+
+  /**
+   * El telefono y el mail que se ensenan de un anuncio: los suyos si los
+   * tiene (la persona concreta), y si no los de su agencia.
+   */
+  function homeReach(o) {
+    var c = contactOf(o);
+    return {
+      contact: c,
+      name: (o.agencia && o.agencia.trim()) || (c ? (c.persona || '').trim() : ''),
+      phone: (o.telefono && o.telefono.trim()) || (c ? (c.telefono || '').trim() : ''),
+      email: (o.email && o.email.trim()) || (c ? (c.email || '').trim() : '')
+    };
+  }
+
+  /**
+   * La foto miniatura. Puede ser una URL o una imagen del aparato ya
+   * reducida (data:image/jpeg): la hoja guarda texto, y una miniatura de
+   * 200 px cabe en una celda.
+   */
+  function fotoSrc(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (/^data:image\/(jpeg|png|webp|gif);base64,/i.test(v)) return v;
+    return normalizeUrl(v);
+  }
+
+  function homeThumbHtml(o, cls, attr) {
+    var src = fotoSrc(o.foto);
+    return '<button class="hthumb' + (cls ? ' ' + cls : '') + '" type="button" ' + (attr || '') +
+      ' title="Ouvrir la fiche">' +
+      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" ' +
+        'onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">' : '') +
+      '</button>';
+  }
+
+  function zoneSelectHtml(value, attr) {
+    return '<select class="cell-select" ' + attr + '>' +
+      '<option value=""' + (value ? '' : ' selected') + '>— sans zone —</option>' +
+      state.homeZones.map(function (z, i) {
+        return '<option value="' + esc(z.id) + '"' + (z.id === value ? ' selected' : '') + '>' +
+          esc(zoneLabel(z, i)) + '</option>';
+      }).join('') + '</select>';
+  }
+
+  function contactSelectHtml(value, attr, withNew) {
+    return '<select class="cell-select" ' + attr + '>' +
+      '<option value=""' + (value ? '' : ' selected') + '>— aucun —</option>' +
+      state.homeContacts.map(function (c) {
+        return '<option value="' + esc(c.id) + '"' + (c.id === value ? ' selected' : '') + '>' +
+          esc(contactLabel(c)) + '</option>';
+      }).join('') +
+      (withNew ? '<option value="__new">＋ Nouveau contact…</option>' : '') +
+      '</select>';
+  }
+
+  /** Crea un contacto pidiendo solo el nombre; el resto se rellena despues. */
+  function newHomeContact(name) {
+    var row = {
+      id: uid(), profileId: state.profileId, position: nextPosition(state.homeContacts),
+      name: name || '', tipo: '', persona: '', telefono: '', email: '', web: '',
+      direccion: '', notas: ''
+    };
+    state.homeContacts.push(row);
+    enqueue('hcontact:' + row.id, 'upsertHomeContact', row);
+    return row;
+  }
+
+  function askNewHomeContact() {
+    var name = prompt('Nom de l’agence ou du contact :');
+    if (name == null || !name.trim()) return null;
+    return newHomeContact(name.trim());
+  }
+
+  // ---- la tabla de anuncios, una por zona
+
+  function homeOfferRowHtml(o) {
+    var total = homeRent(o);
+    var mark = isHidden(o) ? ' class="is-masquee"' : '';
+    return '<tr data-hoid="' + esc(o.id) + '"' + mark + '>' +
+      '<td data-label="Photo" class="cell-photo">' + homeThumbHtml(o, '', 'data-hofiche="1"') + '</td>' +
+      '<td data-label="L’annonce">' +
+        '<input class="cell-input" data-field="titulo" value="' + esc(o.titulo) +
+          '" placeholder="Ex. : T2 45 m² Krutenau">' +
+        '<div class="cell-sub">' +
+          '<input class="cell-sub-input" data-field="enlace" value="' + esc(o.enlace) +
+            '" placeholder="Lien de l’annonce" inputmode="url" spellcheck="false">' +
+          linkOutHtml(o.enlace) +
+        '</div>' +
+      '</td>' +
+      '<td data-label="Loyer + charges"><div class="cell-pair">' +
+        '<input class="cell-input" data-field="alquiler" value="' + esc(o.alquiler) +
+          '" placeholder="loyer €" inputmode="numeric">' +
+        '<input class="cell-input" data-field="cargas" value="' + esc(o.cargas) +
+          '" placeholder="charges €" inputmode="numeric">' +
+      '</div>' + (total ? '<span class="cell-total">= ' + total + ' €</span>' : '') + '</td>' +
+      '<td data-label="Surface / pièces"><div class="cell-pair">' +
+        '<input class="cell-input" data-field="superficie" value="' + esc(o.superficie) +
+          '" placeholder="m²" inputmode="numeric">' +
+        '<input class="cell-input" data-field="piezas" value="' + esc(o.piezas) +
+          '" placeholder="pièces" inputmode="numeric">' +
+      '</div></td>' +
+      '<td data-label="Zone">' + zoneSelectHtml(o.zoneId, 'data-field="zoneId"') + '</td>' +
+      '<td data-label="Contact">' + contactSelectHtml(o.contactId, 'data-field="contactId"', true) + '</td>' +
+      '<td data-label="Statut">' + selectHtml(HOME_STATUTS, o.estado, 'estado') + '</td>' +
+      '<td data-label="Note">' + selectHtml(NOTES, o.nota, 'nota') + '</td>' +
+      '<td class="cell-actions cell-actions--wide">' +
+        '<button class="btn-fiche" type="button" data-hofiche="1" title="Ouvrir la fiche">Fiche' +
+          (offerBadge('home', o) ? '<span class="fiche-badge">' + offerBadge('home', o) +
+            '</span>' : '') + '</button>' +
+        '<button class="row-del" type="button" data-hodel="1" ' +
+          'aria-label="Retirer cette annonce">×</button>' +
+      '</td>' +
+    '</tr>';
+  }
+
+  function homeOffersTableHtml(rows, emptyText) {
+    return '<div class="table-wrap"><table class="grid grid--home">' +
+      '<thead><tr>' +
+        '<th style="width:76px">Photo</th>' +
+        '<th style="width:24%">L’annonce</th>' +
+        '<th style="width:13%">Loyer + charges</th>' +
+        '<th style="width:11%">Surface / pièces</th>' +
+        '<th style="width:12%">Zone</th>' +
+        '<th style="width:12%">Contact</th>' +
+        '<th style="width:12%">Statut</th>' +
+        '<th style="width:7%">Note</th>' +
+        '<th style="width:82px"><span class="sr-only">Actions</span></th>' +
+      '</tr></thead><tbody>' +
+      (rows.length ? rows.map(homeOfferRowHtml).join('')
+        : '<tr><td colspan="9" data-label=""><p class="empty" style="margin:10px">' +
+          esc(emptyText) + '</p></td></tr>') +
+      '</tbody></table></div>';
+  }
+
+  /**
+   * Los anuncios agrupados por zona: una tabla por zona, en el orden de las
+   * zonas, y al final los que aun no tienen ninguna.
+   */
   function renderHomeOffers() {
     renderSubCounts();
     var all = state.homeOffers;
@@ -4093,60 +4265,36 @@
     renderOfferBar('home');
     renderOfferStats('home', homeCards());
 
-    $('home-offers').innerHTML = '<div class="table-wrap"><table class="grid">' +
-      '<thead><tr>' +
-        '<th style="width:10%">Vue le</th>' +
-        '<th style="width:26%">L\u2019annonce</th>' +
-        '<th style="width:13%">Loyer + charges</th>' +
-        '<th style="width:12%">Surface / pi\u00e8ces</th>' +
-        '<th style="width:12%">Qui loue</th>' +
-        '<th style="width:13%">Statut</th>' +
-        '<th style="width:7%">Note</th>' +
-        '<th style="width:82px"><span class="sr-only">Actions</span></th>' +
-      '</tr></thead><tbody>' +
-      (rows.length ? rows.map(function (o) {
-        var total = homeRent(o);
-        var mark = isHidden(o) ? ' class="is-masquee"' : '';
-        return '<tr data-hoid="' + esc(o.id) + '"' + mark + '>' +
-          '<td data-label="Vue le"><input class="cell-input" type="date" data-field="fecha" value="' +
-            esc(o.fecha) + '"></td>' +
-          '<td data-label="L\u2019annonce">' +
-            '<input class="cell-input" data-field="titulo" value="' + esc(o.titulo) +
-              '" placeholder="Ex. : T2 45 m\u00b2 Krutenau">' +
-            '<div class="cell-sub">' +
-              '<input class="cell-sub-input" data-field="enlace" value="' + esc(o.enlace) +
-                '" placeholder="Lien de l\u2019annonce" inputmode="url" spellcheck="false">' +
-              linkOutHtml(o.enlace) +
-            '</div>' +
-          '</td>' +
-          '<td data-label="Loyer + charges"><div class="cell-pair">' +
-            '<input class="cell-input" data-field="alquiler" value="' + esc(o.alquiler) +
-              '" placeholder="loyer \u20ac" inputmode="numeric">' +
-            '<input class="cell-input" data-field="cargas" value="' + esc(o.cargas) +
-              '" placeholder="charges \u20ac" inputmode="numeric">' +
-          '</div>' + (total ? '<span class="cell-total">= ' + total + ' \u20ac</span>' : '') + '</td>' +
-          '<td data-label="Surface / pi\u00e8ces"><div class="cell-pair">' +
-            '<input class="cell-input" data-field="superficie" value="' + esc(o.superficie) +
-              '" placeholder="m\u00b2" inputmode="numeric">' +
-            '<input class="cell-input" data-field="piezas" value="' + esc(o.piezas) +
-              '" placeholder="pi\u00e8ces" inputmode="numeric">' +
-          '</div></td>' +
-          '<td data-label="Qui loue">' + selectHtml(VENDEURS_HOME, o.tipoVendedor, 'tipoVendedor') + '</td>' +
-          '<td data-label="Statut">' + selectHtml(HOME_STATUTS, o.estado, 'estado') + '</td>' +
-          '<td data-label="Note">' + selectHtml(NOTES, o.nota, 'nota') + '</td>' +
-          '<td class="cell-actions cell-actions--wide">' +
-            '<button class="btn-fiche" type="button" data-hofiche="1" title="Ouvrir la fiche">Fiche' +
-              (offerBadge('home', o) ? '<span class="fiche-badge">' + offerBadge('home', o) +
-                '</span>' : '') + '</button>' +
-            '<button class="row-del" type="button" data-hodel="1" ' +
-              'aria-label="Retirer cette annonce">\u00d7</button>' +
-          '</td>' +
-        '</tr>';
-      }).join('')
-        : '<tr><td colspan="8" data-label=""><p class="empty" style="margin:10px">' +
-          (oculto ? 'Rien \u00e0 afficher : ' + oculto + ' annonce(s) masqu\u00e9e(s) au-dessus.'
-                  : 'Aucune annonce pour l\u2019instant.') + '</p></td></tr>') +
-      '</tbody></table></div>';
+    if (!state.homeZones.length) {
+      $('home-offers').innerHTML =
+        (all.length ? '<p class="md-hint">Astuce : crée tes zones dans l’onglet ' +
+          '<strong>Zones</strong> pour ranger les annonces par quartier.</p>' : '') +
+        homeOffersTableHtml(rows, oculto
+          ? 'Rien à afficher : ' + oculto + ' annonce(s) masquée(s) au-dessus.'
+          : 'Aucune annonce pour l’instant.');
+      autoGrowAll($('home-offers'));
+      return;
+    }
+
+    var groups = state.homeZones.map(function (z, i) {
+      return { zone: z, label: zoneLabel(z, i), color: zoneColor(z),
+               rows: rows.filter(function (o) { return o.zoneId === z.id; }) };
+    });
+    var sinZona = rows.filter(function (o) { return !zoneOf(o); });
+    if (sinZona.length) groups.push({ zone: null, label: 'Sans zone', color: ZONE_NONE_COLOR, rows: sinZona });
+
+    $('home-offers').innerHTML = groups.map(function (g) {
+      return '<div class="hz-group">' +
+        '<h3 class="hz-head"><span class="zone-dot" style="background:' + esc(g.color) + '"></span>' +
+          esc(g.label) + '<span class="hz-count">' + g.rows.length + '</span>' +
+          (g.zone ? '<button class="btn btn--ghost btn--sm" type="button" data-add-offer="home" ' +
+            'data-zone="' + esc(g.zone.id) + '">+ Annonce ici</button>' : '') +
+        '</h3>' +
+        (g.rows.length ? homeOffersTableHtml(g.rows, '')
+          : '<p class="empty hz-empty">Aucune annonce dans cette zone.</p>') +
+      '</div>';
+    }).join('') +
+    (oculto ? '<p class="count-hint">' + oculto + ' annonce(s) masquée(s).</p>' : '');
 
     autoGrowAll($('home-offers'));
   }
@@ -4191,9 +4339,9 @@
       if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
       if (field === 'enlace') refreshLinkOut(e.target);
       if (domain === 'home' && (field === 'alquiler' || field === 'cargas' ||
-          field === 'titulo' || field === 'superficie' || field === 'piezas')) {
+          field === 'titulo' || field === 'superficie' || field === 'piezas' || field === 'enlace')) {
         renderHomeCompare();
-        if (field === 'titulo' || field === 'alquiler') syncHomeMarkers();
+        syncHomeMarkers();
       }
       enqueue('offer:' + row.id, conf.action, row);
     });
@@ -4211,8 +4359,17 @@
 
       var row = byId(offersOf(domain), tr.getAttribute(attr));
       if (!row) return;
+      if (field === 'contactId' && e.target.value === '__new') {
+        var nc = askNewHomeContact();
+        row.contactId = nc ? nc.id : row.contactId;
+        enqueue('offer:' + row.id, conf.action, row);
+        return renderDomain(domain);
+      }
       row[field] = e.target.value;
       enqueue('offer:' + row.id, conf.action, row);
+      if (field === 'zoneId' || field === 'contactId') {
+        return renderDomain(domain);
+      }
 
       if (field === 'estado') {
         if (isHidden(row) && !showHidden) return renderDomain(domain);
@@ -4252,10 +4409,12 @@
       if (onlyCounts) return renderOfferStats('veh', vehCards());
       renderVehOffers();
     } else {
-      if (onlyCounts) return renderOfferStats('home', homeCards());
+      if (onlyCounts) { syncHomeMarkers(); return renderOfferStats('home', homeCards()); }
       renderHomeOffers();
       renderHomeCompare();
       syncHomeMarkers();
+      renderHomeZones();
+      renderHomeContacts();
     }
   }
 
@@ -4285,12 +4444,12 @@
 
   document.addEventListener('click', function (e) {
     var add = e.target.getAttribute('data-add-offer');
-    if (add) return addOffer(add);
+    if (add) return addOffer(add, e.target.getAttribute('data-zone'));
     var tg = e.target.getAttribute('data-toggle-hidden-d');
     if (tg) { showHidden = !showHidden; renderTracking(); renderDomain(tg); }
   });
 
-  function addOffer(domain) {
+  function addOffer(domain, zoneId) {
     var row;
     if (domain === 'veh') {
       row = {
@@ -4307,13 +4466,20 @@
         fecha: today(), titulo: '', agencia: '', tipoVendedor: '', alquiler: '', cargas: '',
         superficie: '', piezas: '', planta: '', muebles: '', dpe: '', disponible: '',
         enlace: '', telefono: '', ubicacion: '', lat: '', lon: '', estado: '', nota: '',
-        notaComentario: '', proximaAccion: ''
+        notaComentario: '', proximaAccion: '',
+        zoneId: zoneId || '', contactId: '', foto: '', email: ''
       };
       state.homeOffers.push(row);
     }
     enqueue('offer:' + row.id, DOM[domain].action, row);
     renderDomain(domain);
+    if (domain === 'home') {
+      var inp = document.querySelector('[data-hoid="' + row.id + '"] [data-field="titulo"]');
+      if (inp) inp.focus();
+      return row;
+    }
     focusLast('#' + domain + '-offers [data-field="titulo"]');
+    return row;
   }
 
 
@@ -4493,7 +4659,7 @@
   function telHtml(value) {
     var v = String(value || '').replace(/\s+/g, '');
     if (!v) return '';
-    return ' <a class="link-out" href="tel:' + esc(v) + '" title="Appeler">\u1f4de</a>';
+    return ' <a class="link-out" href="tel:' + esc(v) + '" title="Appeler">\ud83d\udcde</a>';
   }
 
   function openVehOffer(id) {
@@ -4631,74 +4797,135 @@
 
   var openHomeId = null;
   var homeMap = null, homeMarker = null;
-  var homeAllMap = null, homeMarkers = {}, homeFitKey = '', homeHl = null;
+  var homeAllMap = null, homeHl = null;
+
+  function homeModalSub(o) {
+    var total = homeRent(o);
+    var z = zoneOf(o);
+    return [z ? zoneLabel(z) : '', total ? total + ' € charges comprises' : '',
+      o.superficie ? o.superficie + ' m²' : '', o.piezas ? 'T' + o.piezas : '',
+      o.muebles].filter(Boolean).join(' · ') || 'Annonce de logement';
+  }
+
+  /** El bloque de la foto de la ficha: miniatura, URL o imagen del aparato. */
+  function homeFotoBlockHtml(o) {
+    var esData = /^data:/i.test(o.foto || '');
+    return '<div class="hf-photo">' +
+      '<div class="hf-photo-img">' + (fotoSrc(o.foto)
+        ? '<img src="' + esc(fotoSrc(o.foto)) + '" alt="" onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">'
+        : '<span aria-hidden="true">🏠</span>') + '</div>' +
+      '<div class="hf-photo-side">' +
+        fieldBlock('Photo (adresse de l’image)', '<input class="input" data-ho="foto" value="' +
+          (esData ? '' : esc(o.foto)) + '" placeholder="' +
+          (esData ? 'Image enregistrée depuis l’appareil' : 'https://… (clic droit → copier l’adresse de l’image)') +
+          '" spellcheck="false">') +
+        '<div class="row-actions">' +
+          '<label class="btn btn--sm hf-file">📷 Choisir une image' +
+            '<input type="file" accept="image/*" data-ho-file="1" hidden></label>' +
+          (o.foto ? '<button class="btn btn--ghost btn--sm" type="button" data-ho-foto-del="1">Retirer</button>' : '') +
+        '</div>' +
+        '<p class="md-hint" id="home-foto-hint">Tu peux aussi coller une capture d’écran (Ctrl+V) : ' +
+          'elle est réduite en miniature avant d’être enregistrée.</p>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /** El contacto del anuncio: la agencia elegida, editable aqui mismo. */
+  function homeContactBlockHtml(o) {
+    var c = contactOf(o);
+    return fieldBlock('Agence / contact', contactSelectHtml(o.contactId, 'data-ho-sel="contactId"', true)) +
+      (c ? '<div class="hf-contact" data-hcid="' + esc(c.id) + '">' +
+        '<div class="md-grid">' +
+          fieldBlock('Téléphone de l’agence', '<input class="input" data-hcf="telefono" value="' +
+            esc(c.telefono) + '" placeholder="03…" inputmode="tel">') +
+          fieldBlock('Mail de l’agence', '<input class="input" data-hcf="email" value="' +
+            esc(c.email) + '" placeholder="contact@…" inputmode="email" spellcheck="false">') +
+        '</div>' +
+        '<p class="md-hint">Modifié ici, c’est modifié pour toutes les annonces de ' +
+          esc(contactLabel(c)) + '.</p>' +
+      '</div>' : '') +
+      '<div class="md-grid">' +
+        fieldBlock('Interlocuteur pour cette annonce', '<input class="input" data-ho="agencia" value="' +
+          esc(o.agencia) + '" placeholder="Nom (propriétaire, agent…)">') +
+        fieldBlock('Son téléphone', '<input class="input" data-ho="telefono" value="' +
+          esc(o.telefono) + '" placeholder="06…" inputmode="tel">') +
+        fieldBlock('Son mail', '<input class="input" data-ho="email" value="' +
+          esc(o.email) + '" placeholder="nom@…" inputmode="email" spellcheck="false">') +
+      '</div>';
+  }
 
   function openHomeOffer(id) {
     var o = byId(state.homeOffers, id);
     if (!o) return;
     openHomeId = id;
 
-    var total = homeRent(o);
     $('home-modal-title').textContent = offerLabel(o);
-    $('home-modal-sub').textContent = [total ? total + ' \u20ac charges comprises' : '',
-      o.superficie ? o.superficie + ' m\u00b2' : '', o.piezas ? 'T' + o.piezas : '',
-      o.muebles].filter(Boolean).join(' \u00b7 ') || 'Annonce de logement';
+    $('home-modal-sub').textContent = homeModalSub(o);
 
     $('home-modal-body').innerHTML =
       '<section class="md-block">' +
-        '<h3 class="md-h">L\u2019annonce</h3>' +
+        '<h3 class="md-h">L’annonce</h3>' +
+        '<div id="home-foto-block">' + homeFotoBlockHtml(o) + '</div>' +
+        fieldBlock('Titre', '<input class="input" data-ho="titulo" value="' + esc(o.titulo) +
+          '" placeholder="Ex. : T2 45 m² Krutenau">') +
         '<div class="md-grid">' +
+          fieldBlock('Zone', zoneSelectHtml(o.zoneId, 'data-ho-sel="zoneId"')) +
+          fieldBlock('Vue le', '<input class="input" type="date" data-ho="fecha" value="' +
+            esc(o.fecha) + '">') +
           fieldBlock('Loyer hors charges', '<input class="input" data-ho="alquiler" value="' +
-            esc(o.alquiler) + '" placeholder="\u20ac" inputmode="numeric">') +
+            esc(o.alquiler) + '" placeholder="€" inputmode="numeric">') +
           fieldBlock('Charges', '<input class="input" data-ho="cargas" value="' + esc(o.cargas) +
-            '" placeholder="\u20ac" inputmode="numeric">') +
+            '" placeholder="€" inputmode="numeric">') +
           fieldBlock('Surface', '<input class="input" data-ho="superficie" value="' +
-            esc(o.superficie) + '" placeholder="m\u00b2" inputmode="numeric">') +
-          fieldBlock('Nombre de pi\u00e8ces', '<input class="input" data-ho="piezas" value="' +
+            esc(o.superficie) + '" placeholder="m²" inputmode="numeric">') +
+          fieldBlock('Nombre de pièces', '<input class="input" data-ho="piezas" value="' +
             esc(o.piezas) + '" placeholder="Ex. : 2" inputmode="numeric">') +
-          fieldBlock('\u00c9tage', '<input class="input" data-ho="planta" value="' + esc(o.planta) +
+          fieldBlock('Étage', '<input class="input" data-ho="planta" value="' + esc(o.planta) +
             '" placeholder="Ex. : 3e avec ascenseur">') +
-          fieldBlock('Meubl\u00e9',
+          fieldBlock('Meublé',
             selectHtml(MEUBLES, o.muebles, 'muebles', ' data-ho-sel="muebles"')) +
           fieldBlock('DPE', selectHtml(DPE, o.dpe, 'dpe', ' data-ho-sel="dpe"')) +
-          fieldBlock('Libre \u00e0 partir de', '<input class="input" data-ho="disponible" value="' +
+          fieldBlock('Libre à partir de', '<input class="input" data-ho="disponible" value="' +
             esc(o.disponible) + '" placeholder="Ex. : 1er octobre">') +
           fieldBlock('Qui loue',
             selectHtml(VENDEURS_HOME, o.tipoVendedor, 'tipoVendedor', ' data-ho-sel="tipoVendedor"')) +
-          fieldBlock('Agence ou contact', '<input class="input" data-ho="agencia" value="' +
-            esc(o.agencia) + '" placeholder="Nom">') +
-          fieldBlock('T\u00e9l\u00e9phone', '<input class="input" data-ho="telefono" value="' +
-            esc(o.telefono) + '" placeholder="06\u2026" inputmode="tel">') +
           fieldBlock('Statut', selectHtml(HOME_STATUTS, o.estado, 'estado', ' data-ho-sel="estado"')) +
           fieldBlock('Note globale', selectHtml(NOTES, o.nota, 'nota', ' data-ho-sel="nota"')) +
         '</div>' +
-        fieldBlock('Lien de l\u2019annonce', '<input class="input" data-ho="enlace" value="' +
-          esc(o.enlace) + '" placeholder="https://\u2026" spellcheck="false">') +
+        fieldBlock('Lien de l’annonce', '<input class="input" data-ho="enlace" value="' +
+          esc(o.enlace) + '" placeholder="https://…" spellcheck="false">') +
         fieldBlock('Pourquoi cette note', '<textarea class="input" data-ho="notaComentario" rows="2" ' +
-          'placeholder="Ex. : tr\u00e8s lumineux, mais loin du tram">' +
+          'placeholder="Ex. : très lumineux, mais loin du tram">' +
           esc(o.notaComentario) + '</textarea>') +
         fieldBlock('Prochaine action', '<input class="input" data-ho="proximaAccion" value="' +
-          esc(o.proximaAccion) + '" placeholder="Ex. : rappeler l\u2019agence mardi">') +
+          esc(o.proximaAccion) + '" placeholder="Ex. : rappeler l’agence mardi">') +
       '</section>' +
 
       '<section class="md-block">' +
-        '<h3 class="md-h">O\u00f9 c\u2019est</h3>' +
+        '<h3 class="md-h">Le contact</h3>' +
+        '<div id="home-contact-block">' + homeContactBlockHtml(o) + '</div>' +
+      '</section>' +
+
+      '<section class="md-block">' +
+        '<h3 class="md-h">Où c’est</h3>' +
         '<div class="md-geo">' +
           '<input class="input" id="home-address" value="' + esc(o.ubicacion) +
-            '" placeholder="Adresse ou quartier, puis \u00ab Chercher \u00bb">' +
+            '" placeholder="Adresse ou quartier, puis « Chercher »">' +
           '<button class="btn btn--sm" type="button" id="home-geocode">Chercher</button>' +
         '</div>' +
-        '<p class="md-hint" id="home-geo-hint"></p>' +
+        '<p class="md-hint" id="home-geo-hint">' + (hasPoint(o)
+          ? 'Posé sur la carte · fais glisser le point pour le déplacer.'
+          : 'Cherche l’adresse, ou clique sur la carte pour poser le point.') + '</p>' +
         '<div id="home-fiche-map" class="md-map"></div>' +
       '</section>' +
 
       '<section class="md-block">' +
-        '<h3 class="md-h">Mes crit\u00e8res</h3>' +
+        '<h3 class="md-h">Mes critères</h3>' +
         '<div id="home-crit-list"></div>' +
       '</section>' +
 
       '<section class="md-block">' +
-        '<h3 class="md-h">\u00c0 demander et v\u00e9rifier pendant la visite</h3>' +
+        '<h3 class="md-h">À demander et vérifier pendant la visite</h3>' +
         '<div id="home-insp"></div>' +
       '</section>';
 
@@ -4720,6 +4947,55 @@
       if (!row) return;
       row.ubicacion = $('home-address').value;
       enqueue('offer:' + row.id, 'upsertHomeOffer', row);
+    });
+  }
+
+  // ---- la foto: reducirla antes de guardarla
+
+  var FOTO_MAX = 220;            // px del lado mayor
+  var FOTO_MAX_CHARS = 45000;    // una celda de Sheets admite 50 000 caracteres
+
+  /** Lee una imagen del aparato y la devuelve como JPEG pequeno en data:. */
+  function shrinkImage(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type || '')) return reject(new Error('Ce n’est pas une image.'));
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Lecture impossible.')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('Image illisible.')); };
+        img.onload = function () {
+          var k = Math.min(1, FOTO_MAX / Math.max(img.width, img.height));
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * k));
+          canvas.height = Math.max(1, Math.round(img.height * k));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          var q = 0.75, out = canvas.toDataURL('image/jpeg', q);
+          while (out.length > FOTO_MAX_CHARS && q > 0.3) { q -= 0.15; out = canvas.toDataURL('image/jpeg', q); }
+          if (out.length > FOTO_MAX_CHARS) return reject(new Error('Image trop lourde, même réduite.'));
+          resolve(out);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setHomeFoto(value) {
+    var o = byId(state.homeOffers, openHomeId);
+    if (!o) return;
+    o.foto = value;
+    enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+    $('home-foto-block').innerHTML = homeFotoBlockHtml(o);
+    syncHomeMarkers();
+  }
+
+  function useHomeFotoFile(file) {
+    var hint = $('home-foto-hint');
+    if (hint) hint.textContent = 'Réduction de l’image…';
+    shrinkImage(file).then(setHomeFoto).catch(function (err) {
+      var h = $('home-foto-hint');
+      if (h) h.textContent = err.message;
     });
   }
 
@@ -4766,9 +5042,7 @@
       document.body.classList.remove('modal-open');
     }
     openHomeId = null;
-    renderHomeOffers();
-    renderHomeCompare();
-    syncHomeMarkers();
+    renderDomain('home');
   }
 
   $('home-modal').addEventListener('click', function (e) {
@@ -4776,13 +5050,34 @@
   });
 
   $('home-modal-body').addEventListener('input', function (e) {
+    if (e.target.getAttribute('data-hcf')) return homeContactInput(e);
     var field = e.target.getAttribute('data-ho');
     if (!field) return;
     var o = byId(state.homeOffers, openHomeId);
     if (!o) return;
     o[field] = e.target.value;
     if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
+    if (field === 'titulo') $('home-modal-title').textContent = offerLabel(o);
+    if (field === 'alquiler' || field === 'cargas' || field === 'superficie' || field === 'piezas') {
+      $('home-modal-sub').textContent = homeModalSub(o);
+    }
     enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+  });
+
+  $('home-modal-body').addEventListener('click', function (e) {
+    if (!e.target.getAttribute('data-ho-foto-del')) return;
+    setHomeFoto('');
+  });
+
+  // Pegar una captura de pantalla con la ficha abierta = foto del anuncio.
+  $('home-modal').addEventListener('paste', function (e) {
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
+        e.preventDefault();
+        return useHomeFotoFile(items[i].getAsFile());
+      }
+    }
   });
 
   $('home-modal-body').addEventListener('change', function (e) {
@@ -4798,11 +5093,34 @@
       return;
     }
 
+    if (e.target.getAttribute('data-ho-file')) {
+      var file = e.target.files && e.target.files[0];
+      if (file) useHomeFotoFile(file);
+      return;
+    }
+    if (e.target.getAttribute('data-hcf')) return homeContactInput(e);
+
     var field = e.target.getAttribute('data-ho-sel');
     if (!field) return;
     var o = byId(state.homeOffers, openHomeId);
     if (!o) return;
+    if (field === 'contactId') {
+      if (e.target.value === '__new') {
+        var nc = askNewHomeContact();
+        if (nc) o.contactId = nc.id;
+      } else {
+        o.contactId = e.target.value;
+      }
+      enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+      $('home-contact-block').innerHTML = homeContactBlockHtml(o);
+      return;
+    }
     o[field] = e.target.value;
+    if (field === 'zoneId') {
+      $('home-modal-sub').textContent = homeModalSub(o);
+      enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+      return;
+    }
     var lists = { muebles: MEUBLES, dpe: DPE, tipoVendedor: VENDEURS_HOME,
                   estado: HOME_STATUTS, nota: NOTES };
     e.target.setAttribute('data-tone', toneOf(lists[field] || NOTES, e.target.value));
@@ -4823,8 +5141,11 @@
         'L\u2019adresse en texte est quand m\u00eame enregistr\u00e9e.</p>';
       return;
     }
-    var pt = hasPoint(o) ? [Number(o.lat), Number(o.lon)] : STRASBOURG;
-    homeMap = L.map(box, { scrollWheelZoom: false }).setView(pt, hasPoint(o) ? 15 : 12);
+    var z = zoneOf(o);
+    var pt = hasPoint(o) ? [Number(o.lat), Number(o.lon)]
+      : (hasPoint(z) ? [Number(z.lat), Number(z.lon)] : STRASBOURG);
+    homeMap = L.map(box, { scrollWheelZoom: false })
+      .setView(pt, hasPoint(o) ? 15 : (hasPoint(z) ? 14 : 12));
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -4884,82 +5205,656 @@
     });
   }
 
+  // =====================================================================
+  //  La carta: la pagina principal del volet Logement
+  //  Todos los anuncios situados, coloreados por zona, con un panel al lado:
+  //  la lista, o el detalle del anuncio pinchado (precio, enlace, contacto).
+  // =====================================================================
+
+  var LS_HM_ZONE = 'estrasburgo.homeMapZone';
+  var hm = { sel: null, placing: null, layer: null, zoneLayer: null, markers: {}, fitKey: '' };
+  try { hm.zone = localStorage.getItem(LS_HM_ZONE) || ''; } catch (e) { hm.zone = ''; }
+
+  function tileLayer() {
+    return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    });
+  }
+
+  /** Los anuncios que pasan el filtro de zona ('' todas, '-' sin zona). */
+  function hmOffers() {
+    return visibleApps(state.homeOffers).filter(function (o) {
+      if (!hm.zone) return true;
+      if (hm.zone === '-') return !zoneOf(o);
+      return o.zoneId === hm.zone;
+    });
+  }
+
   function initHomeMap() {
     var box = $('home-map');
     if (homeAllMap) {
-      setTimeout(function () { if (homeAllMap) homeAllMap.invalidateSize(); }, 60);
+      setTimeout(function () { if (homeAllMap) { homeAllMap.invalidateSize(); fitHomeMap(false); } }, 60);
       return;
     }
     if (typeof L === 'undefined') {
-      box.innerHTML = '<p class="empty" style="margin:0">La carte n\u2019a pas pu se charger.</p>';
+      box.innerHTML = '<p class="empty" style="margin:0">La carte n’a pas pu se charger.</p>';
       return;
     }
-    homeAllMap = L.map(box, { scrollWheelZoom: false }).setView(STRASBOURG, 12);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(homeAllMap);
-    setTimeout(function () { if (homeAllMap) homeAllMap.invalidateSize(); }, 60);
-  }
-
-  function homeMarkerLabel(o) {
-    var t = homeRent(o);
-    return offerLabel(o) + (t ? ' \u2014 ' + t + ' \u20ac' : '');
-  }
-
-  function syncHomeMarkers() {
-    if (!homeAllMap) return;
-    var visibles = visibleApps(state.homeOffers);
-
-    Object.keys(homeMarkers).forEach(function (id) {
-      var still = visibles.filter(function (o) { return o.id === id && hasPoint(o); })[0];
-      if (!still) {
-        homeAllMap.removeLayer(homeMarkers[id]);
-        delete homeMarkers[id];
+    homeAllMap = L.map(box, { scrollWheelZoom: true }).setView(STRASBOURG, 13);
+    tileLayer().addTo(homeAllMap);
+    hm.zoneLayer = L.layerGroup().addTo(homeAllMap);
+    hm.layer = L.layerGroup().addTo(homeAllMap);
+    homeAllMap.on('click', function (e) {
+      if (!hm.placing) return;
+      var o = byId(state.homeOffers, hm.placing);
+      hm.placing = null;
+      if (o) {
+        o.lat = round6(e.latlng.lat);
+        o.lon = round6(e.latlng.lng);
+        enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+        hm.sel = o.id;
       }
+      renderHomeMapSide();
+      syncHomeMarkers();
+    });
+    setTimeout(function () {
+      if (!homeAllMap) return;
+      homeAllMap.invalidateSize();
+      hm.fitKey = '';
+      syncHomeMarkers();
+    }, 80);
+  }
+
+  function homePinHtml(o) {
+    var t = homeRent(o);
+    var color = zoneColor(zoneOf(o));
+    return '<span class="hm-pin' + (o.id === hm.sel ? ' is-sel' : '') +
+      (o.estado && o.estado !== ST_ECARTEE ? ' is-contacted' : '') +
+      '" style="--c:' + esc(color) + '">' + (t ? t + ' €' : '?') + '</span>';
+  }
+
+  /** Repinta zonas y anuncios. Son pocos: se rehace todo cada vez. */
+  function syncHomeMarkers() {
+    renderHomeMapBar();
+    renderHomeMapSide();
+    renderSubCounts();
+    if (!homeAllMap) return;
+
+    hm.zoneLayer.clearLayers();
+    state.homeZones.forEach(function (z, i) {
+      if (!hasPoint(z)) return;
+      if (hm.zone && hm.zone !== z.id) return;
+      var c = L.circle([Number(z.lat), Number(z.lon)], {
+        radius: Number(z.radio) || 1000, color: zoneColor(z), weight: 2,
+        fillColor: zoneColor(z), fillOpacity: 0.07, interactive: false
+      });
+      c.addTo(hm.zoneLayer);
+      if (c.bindTooltip) c.bindTooltip(zoneLabel(z, i), { permanent: true, direction: 'top', className: 'hm-zone-tip' });
     });
 
+    hm.layer.clearLayers();
+    hm.markers = {};
     var pts = [];
-    visibles.forEach(function (o) {
+    hmOffers().forEach(function (o) {
       if (!hasPoint(o)) return;
       var pos = [Number(o.lat), Number(o.lon)];
       pts.push(pos);
-      if (homeMarkers[o.id]) {
-        homeMarkers[o.id].setLatLng(pos);
-        if (homeMarkers[o.id].setTooltipContent) homeMarkers[o.id].setTooltipContent(homeMarkerLabel(o));
-        return;
-      }
-      var mk = L.marker(pos).addTo(homeAllMap);
-      if (mk.bindTooltip) mk.bindTooltip(homeMarkerLabel(o), { permanent: false });
-      mk.on('click', function () { openHomeOffer(o.id); });
-      homeMarkers[o.id] = mk;
+      var mk = L.marker(pos, {
+        icon: L.divIcon({ className: 'hm-pin-wrap', html: homePinHtml(o), iconSize: [0, 0] }),
+        draggable: o.id === hm.sel,
+        zIndexOffset: o.id === hm.sel ? 1000 : 0,
+        title: offerLabel(o)
+      }).addTo(hm.layer);
+      mk.on('click', function () { selectHomeOffer(o.id, false); });
+      mk.on('dragend', function () {
+        var p = mk.getLatLng();
+        o.lat = round6(p.lat);
+        o.lon = round6(p.lng);
+        enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+      });
+      hm.markers[o.id] = mk;
     });
+    fitHomeMap(false, pts);
 
-    var key = pts.map(function (p) { return p.join(','); }).sort().join('|');
-    if (key !== homeFitKey) {
-      homeFitKey = key;
-      if (pts.length === 1) homeAllMap.setView(pts[0], 14);
-      else if (pts.length > 1 && homeAllMap.fitBounds) homeAllMap.fitBounds(pts, { padding: [30, 30] });
-    }
-    $('home-map-hint').textContent = pts.length
-      ? pts.length + ' annonce(s) plac\u00e9e(s) \u00b7 clique sur un point pour ouvrir sa fiche.'
-      : 'Ouvre la fiche d\u2019une annonce et cherche son adresse pour la poser sur la carte.';
+    $('home-map-hint').textContent = hm.placing
+      ? 'Clique sur la carte pour placer « ' + offerLabel(byId(state.homeOffers, hm.placing)) + ' »'
+      : (pts.length ? '' : 'Aucune annonce placée : ouvre-en une et clique sur « Placer ».');
+    $('home-map-hint').hidden = !$('home-map-hint').textContent;
   }
 
-  /** Al pasar por una fila, su punto resalta. Igual que en Entreprises. */
-  $('home-offers').addEventListener('mouseover', function (e) {
-    var tr = e.target.closest('[data-hoid]');
-    var id = tr && tr.getAttribute('data-hoid');
+  /** Solo recentra cuando cambia el conjunto de puntos, no a cada tecleo. */
+  function fitHomeMap(force, pts) {
+    if (!homeAllMap) return;
+    if (!pts) {
+      pts = hmOffers().filter(hasPoint).map(function (o) { return [Number(o.lat), Number(o.lon)]; });
+    }
+    var zonePts = state.homeZones.filter(function (z) {
+      return hasPoint(z) && (!hm.zone || hm.zone === z.id);
+    }).map(function (z) { return [Number(z.lat), Number(z.lon)]; });
+    var all = pts.concat(zonePts);
+    var key = hm.zone + '|' + all.map(function (p) { return p.join(','); }).sort().join('|');
+    if (!force && key === hm.fitKey) return;
+    hm.fitKey = key;
+    if (!all.length) homeAllMap.setView(STRASBOURG, 13);
+    else if (all.length === 1) homeAllMap.setView(all[0], 15);
+    else if (homeAllMap.fitBounds) homeAllMap.fitBounds(all, { padding: [40, 40], maxZoom: 15 });
+  }
+
+  /** El filtro de zonas, encima de la carta. */
+  function renderHomeMapBar() {
+    var rows = visibleApps(state.homeOffers);
+    var chip = function (value, label, color, n) {
+      return '<button class="hm-chip' + (hm.zone === value ? ' is-on' : '') + '" type="button" ' +
+        'data-hm-zone="' + esc(value) + '">' +
+        (color ? '<span class="zone-dot" style="background:' + esc(color) + '"></span>' : '') +
+        esc(label) + '<span class="hm-chip-n">' + n + '</span></button>';
+    };
+    var sinZona = rows.filter(function (o) { return !zoneOf(o); }).length;
+    $('home-map-bar').innerHTML =
+      '<div class="hm-chips">' +
+        chip('', 'Toutes', '', rows.length) +
+        state.homeZones.map(function (z, i) {
+          return chip(z.id, zoneLabel(z, i), zoneColor(z),
+            rows.filter(function (o) { return o.zoneId === z.id; }).length);
+        }).join('') +
+        (state.homeZones.length && sinZona ? chip('-', 'Sans zone', ZONE_NONE_COLOR, sinZona) : '') +
+      '</div>' +
+      '<button class="btn btn--primary btn--sm" type="button" data-hm-new="1">+ Ajouter une annonce</button>';
+  }
+
+  function selectHomeOffer(id, pan) {
+    hm.sel = id;
+    hm.placing = null;
+    var o = byId(state.homeOffers, id);
+    syncHomeMarkers();
+    if (pan && o && hasPoint(o) && homeAllMap) {
+      homeAllMap.setView([Number(o.lat), Number(o.lon)], Math.max(homeAllMap.getZoom ? homeAllMap.getZoom() : 15, 15));
+    }
+    // En el movil el panel va debajo de la carta: hay que llevarlo a la vista.
+    var side = $('home-map-side');
+    if (o && side.scrollIntoView && window.innerWidth && window.innerWidth < 760) {
+      side.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function telLink(v) {
+    var n = String(v || '').replace(/[^\d+]/g, '');
+    return n ? '<a class="hm-act" href="tel:' + esc(n) + '">📞 ' + esc(v) + '</a>' : '';
+  }
+  function mailLink(v) {
+    v = String(v || '').trim();
+    return v ? '<a class="hm-act" href="mailto:' + esc(v) + '">✉️ ' + esc(v) + '</a>' : '';
+  }
+
+  /** El panel: la lista de anuncios, o el detalle del elegido. */
+  function renderHomeMapSide() {
+    var box = $('home-map-side');
+    var o = hm.sel ? byId(state.homeOffers, hm.sel) : null;
+    if (!o) { hm.sel = null; box.innerHTML = homeMapListHtml(); return; }
+
+    var z = zoneOf(o);
+    var r = homeReach(o);
+    var total = homeRent(o);
+    box.innerHTML =
+      '<div class="hm-detail" data-hm-id="' + esc(o.id) + '">' +
+        '<button class="link-btn hm-back" type="button" data-hm-back="1">← Toutes les annonces</button>' +
+        '<div class="hm-photo">' + (fotoSrc(o.foto)
+          ? '<img src="' + esc(fotoSrc(o.foto)) + '" alt="" onerror="this.parentNode.classList.add(\'is-broken\');this.remove();">'
+          : '<span aria-hidden="true">🏠</span>') + '</div>' +
+        '<h3 class="hm-title">' + esc(offerLabel(o)) + '</h3>' +
+        '<p class="hm-zone"><span class="zone-dot" style="background:' + esc(zoneColor(z)) + '"></span>' +
+          esc(z ? zoneLabel(z) : 'Sans zone') + '</p>' +
+        '<p class="hm-price">' + (total ? total + ' €<small> / mois charges comprises</small>' : 'Loyer non renseigné') + '</p>' +
+        (o.alquiler ? '<p class="hm-sub">' + esc(o.alquiler) + ' € de loyer' +
+          (o.cargas ? ' + ' + esc(o.cargas) + ' € de charges' : '') + '</p>' : '') +
+        '<p class="hm-sub">' + [o.superficie ? esc(o.superficie) + ' m²' : '',
+          o.piezas ? 'T' + esc(o.piezas) : '', esc(o.muebles || ''), o.dpe ? 'DPE ' + esc(o.dpe) : '']
+          .filter(Boolean).join(' · ') + '</p>' +
+        '<div class="field hm-status"><label>Statut</label>' +
+          selectHtml(HOME_STATUTS, o.estado, 'estado', ' data-hm-sel="estado"') + '</div>' +
+        '<div class="hm-acts">' +
+          (o.enlace ? '<a class="hm-act" href="' + esc(normalizeUrl(o.enlace)) +
+            '" target="_blank" rel="noopener">🔗 Voir l’annonce ↗</a>' : '') +
+          telLink(r.phone) + mailLink(r.email) +
+        '</div>' +
+        ((r.contact || r.name) ? '<p class="hm-sub hm-who">' +
+          [r.contact ? '<strong>' + esc(contactLabel(r.contact)) + '</strong>' : '', esc(r.name)]
+            .filter(Boolean).join(' · ') + '</p>' : '') +
+        (!r.phone && !r.email ? '<p class="hm-sub">Pas de téléphone ni de mail : ajoute-les dans la fiche.</p>' : '') +
+        (o.proximaAccion ? '<p class="hm-next">➡️ ' + esc(o.proximaAccion) + '</p>' : '') +
+        '<div class="row-actions hm-foot">' +
+          '<button class="btn btn--primary btn--sm" type="button" data-hm-fiche="1">Fiche complète</button>' +
+          '<button class="btn btn--sm" type="button" data-hm-place="1">📍 ' +
+            (hasPoint(o) ? 'Déplacer' : 'Placer sur la carte') + '</button>' +
+        '</div>' +
+        (hasPoint(o) ? '<p class="md-hint">Tu peux aussi faire glisser son point sur la carte.</p>' : '') +
+      '</div>';
+  }
+
+  function homeMapListHtml() {
+    var rows = hmOffers();
+    if (!rows.length) {
+      return '<p class="empty" style="margin:0">' + (state.homeOffers.length
+        ? 'Aucune annonce dans cette zone.'
+        : 'Aucune annonce pour l’instant. Ajoute la première avec le bouton au-dessus de la carte.') + '</p>';
+    }
+    return '<p class="hm-side-head">' + rows.length + ' annonce' + (rows.length > 1 ? 's' : '') + '</p>' +
+      rows.map(function (o) {
+        var t = homeRent(o);
+        var st = byValue(HOME_STATUTS, o.estado);
+        return '<button class="hm-item" type="button" data-hm-pick="' + esc(o.id) + '">' +
+          '<span class="hm-item-img">' + (fotoSrc(o.foto) ? '<img src="' + esc(fotoSrc(o.foto)) +
+            '" alt="" loading="lazy" onerror="this.remove()">' : '🏠') + '</span>' +
+          '<span class="hm-item-main">' +
+            '<span class="hm-item-title">' + esc(offerLabel(o)) + '</span>' +
+            '<span class="hm-item-sub"><span class="zone-dot" style="background:' +
+              esc(zoneColor(zoneOf(o))) + '"></span>' + (t ? t + ' €' : '—') +
+              (o.superficie ? ' · ' + esc(o.superficie) + ' m²' : '') +
+              (hasPoint(o) ? '' : ' · <em>non placée</em>') + '</span>' +
+          '</span>' +
+          '<span class="pill" data-tone="' + esc(st ? st.tone : 'todo') + '">' + esc(st ? st.label : '') + '</span>' +
+        '</button>';
+      }).join('');
+  }
+
+  function byValue(list, v) {
+    return list.filter(function (x) { return x.value === (v || ''); })[0] || null;
+  }
+
+  $('home-map-bar').addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-hm-zone]');
+    if (chip) {
+      hm.zone = chip.getAttribute('data-hm-zone');
+      try { localStorage.setItem(LS_HM_ZONE, hm.zone); } catch (err) {}
+      hm.sel = null;
+      syncHomeMarkers();
+      fitHomeMap(true);
+      return;
+    }
+    if (e.target.closest('[data-hm-new]')) {
+      var zone = hm.zone && hm.zone !== '-' ? hm.zone : '';
+      var row = addOffer('home', zone);
+      hm.sel = row.id;
+      syncHomeMarkers();
+      openHomeOffer(row.id);
+    }
+  });
+
+  $('home-map-side').addEventListener('click', function (e) {
+    var pick = e.target.closest('[data-hm-pick]');
+    if (pick) return selectHomeOffer(pick.getAttribute('data-hm-pick'), true);
+    if (e.target.closest('[data-hm-back]')) { hm.sel = null; hm.placing = null; return syncHomeMarkers(); }
+    if (e.target.closest('[data-hm-fiche]')) return openHomeOffer(hm.sel);
+    if (e.target.closest('[data-hm-place]')) {
+      hm.placing = hm.sel;
+      syncHomeMarkers();
+      var wrap = $('home-map');
+      if (wrap.scrollIntoView) wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
+
+  $('home-map-side').addEventListener('change', function (e) {
+    var field = e.target.getAttribute('data-hm-sel');
+    if (!field) return;
+    var o = byId(state.homeOffers, hm.sel);
+    if (!o) return;
+    o[field] = e.target.value;
+    e.target.setAttribute('data-tone', toneOf(HOME_STATUTS, e.target.value));
+    enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+    // Refusee o ecartee: sale de la carta como de la tabla, salvo con el filtro abierto.
+    if (isHidden(o) && !showHidden) hm.sel = null;
+    renderDomain('home');
+  });
+
+  $('home-map-side').addEventListener('mouseover', function (e) {
+    var it = e.target.closest('[data-hm-pick]');
+    var id = it && it.getAttribute('data-hm-pick');
     if (id === homeHl) return;
-    if (homeHl && homeMarkers[homeHl]) {
-      var el = homeMarkers[homeHl].getElement && homeMarkers[homeHl].getElement();
-      if (el) el.classList.remove('marker-hl');
-    }
+    [homeHl, id].forEach(function (k, i) {
+      var mk = k && hm.markers[k];
+      var el = mk && mk.getElement && mk.getElement();
+      if (el) el.classList.toggle('marker-hl', i === 1);
+    });
     homeHl = id;
-    if (id && homeMarkers[id]) {
-      var el2 = homeMarkers[id].getElement && homeMarkers[id].getElement();
-      if (el2) el2.classList.add('marker-hl');
+  });
+
+  // =====================================================================
+  //  Mis zonas
+  // =====================================================================
+
+  var hz = { map: null, layer: null, placing: null, fitKey: '' };
+
+  function renderHomeZones() {
+    var box = $('home-zones');
+    var rows = state.homeZones;
+    $('home-zones-count').textContent = rows.length
+      ? rows.length + (rows.length === 1 ? ' zone' : ' zones') : '';
+    if (!rows.length) {
+      box.innerHTML = '<p class="empty" style="margin:0">Aucune zone. Ajoute les quartiers où tu cherches ' +
+        '(Krutenau, Neudorf, Schiltigheim…).</p>';
+      return;
     }
+    box.innerHTML = rows.map(function (z, i) {
+      var n = state.homeOffers.filter(function (o) { return o.zoneId === z.id; }).length;
+      var color = zoneColor(z);
+      return '<div class="hz-card' + (hz.placing === z.id ? ' is-placing' : '') + '" data-zid="' + esc(z.id) +
+          '" style="--c:' + esc(color) + '">' +
+        '<div class="hz-card-head">' +
+          '<input class="cell-input hz-name" data-zf="name" value="' + esc(z.name) +
+            '" placeholder="Zone ' + (i + 1) + ' (ex. : Krutenau)">' +
+          '<span class="hz-n" title="Annonces dans cette zone">' + n + ' annonce' + (n > 1 ? 's' : '') + '</span>' +
+          '<button class="row-del" type="button" data-zdel="1" aria-label="Retirer cette zone">×</button>' +
+        '</div>' +
+        '<div class="hz-colors" role="group" aria-label="Couleur">' + ZONE_COLORS.map(function (c) {
+          return '<button class="hz-color' + (c === color ? ' is-on' : '') + '" type="button" ' +
+            'data-zcolor="' + c + '" style="background:' + c + '" aria-label="Couleur ' + c + '"></button>';
+        }).join('') + '</div>' +
+        '<textarea class="cell-input" data-zf="notas" rows="1" placeholder="Pourquoi cette zone, les transports, l’ambiance…">' +
+          esc(z.notas) + '</textarea>' +
+        '<div class="hz-geo">' +
+          '<button class="btn btn--sm" type="button" data-zgeo="1">🔎 Chercher le nom</button>' +
+          '<button class="btn btn--sm" type="button" data-zplace="1">📍 ' +
+            (hz.placing === z.id ? 'Clique sur la carte…' : (hasPoint(z) ? 'Déplacer' : 'Placer')) + '</button>' +
+          '<label class="hz-radius">Rayon <input class="cell-input" data-zf="radio" value="' +
+            esc(z.radio || (hasPoint(z) ? '1000' : '')) + '" inputmode="numeric" placeholder="1000"> m</label>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    autoGrowAll(box);
+  }
+
+  function initZonesMap() {
+    var box = $('home-zones-map');
+    if (hz.map) {
+      setTimeout(function () { if (hz.map) { hz.map.invalidateSize(); hz.fitKey = ''; syncZonesMap(); } }, 60);
+      return;
+    }
+    if (typeof L === 'undefined') {
+      box.innerHTML = '<p class="empty" style="margin:0">La carte n’a pas pu se charger.</p>';
+      return;
+    }
+    hz.map = L.map(box, { scrollWheelZoom: true }).setView(STRASBOURG, 12);
+    tileLayer().addTo(hz.map);
+    hz.layer = L.layerGroup().addTo(hz.map);
+    hz.map.on('click', function (e) {
+      if (!hz.placing) return;
+      var z = byId(state.homeZones, hz.placing);
+      hz.placing = null;
+      if (z) setZoneCenter(z, e.latlng.lat, e.latlng.lng);
+      renderHomeZones();
+      syncZonesMap();
+    });
+    setTimeout(function () { if (hz.map) { hz.map.invalidateSize(); hz.fitKey = ''; syncZonesMap(); } }, 80);
+  }
+
+  function setZoneCenter(z, lat, lon) {
+    z.lat = round6(lat);
+    z.lon = round6(lon);
+    if (!z.radio) z.radio = '1000';
+    enqueue('hzone:' + z.id, 'upsertHomeZone', z);
+    syncHomeMarkers();
+  }
+
+  function syncZonesMap() {
+    $('home-zones-hint').textContent = hz.placing
+      ? 'Clique sur la carte pour placer le centre de « ' + zoneLabel(byId(state.homeZones, hz.placing)) + ' »'
+      : '';
+    $('home-zones-hint').hidden = !hz.placing;
+    if (!hz.map) return;
+    hz.layer.clearLayers();
+    var pts = [];
+    state.homeZones.forEach(function (z, i) {
+      if (!hasPoint(z)) return;
+      var pos = [Number(z.lat), Number(z.lon)];
+      pts.push(pos);
+      var c = L.circle(pos, { radius: Number(z.radio) || 1000, color: zoneColor(z), weight: 2,
+        fillColor: zoneColor(z), fillOpacity: 0.12 }).addTo(hz.layer);
+      if (c.bindTooltip) c.bindTooltip(zoneLabel(z, i), { permanent: true, direction: 'center', className: 'hm-zone-tip' });
+    });
+    // Los anuncios, en puntitos: ayudan a dibujar la zona alrededor.
+    state.homeOffers.forEach(function (o) {
+      if (!hasPoint(o)) return;
+      L.circleMarker([Number(o.lat), Number(o.lon)], { radius: 4, color: '#fff', weight: 1,
+        fillColor: zoneColor(zoneOf(o)), fillOpacity: 1, interactive: false }).addTo(hz.layer);
+    });
+    var key = pts.map(function (p) { return p.join(','); }).sort().join('|');
+    if (key === hz.fitKey) return;
+    hz.fitKey = key;
+    if (pts.length === 1) hz.map.setView(pts[0], 14);
+    else if (pts.length > 1 && hz.map.fitBounds) hz.map.fitBounds(pts, { padding: [40, 40] });
+  }
+
+  function zoneFromEvent(e) {
+    var card = e.target.closest('[data-zid]');
+    return card ? byId(state.homeZones, card.getAttribute('data-zid')) : null;
+  }
+
+  $('home-zones').addEventListener('input', function (e) {
+    var field = e.target.getAttribute('data-zf');
+    if (!field) return;
+    var z = zoneFromEvent(e);
+    if (!z) return;
+    z[field] = field === 'radio' ? e.target.value.replace(/[^\d]/g, '') : e.target.value;
+    if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
+    enqueue('hzone:' + z.id, 'upsertHomeZone', z);
+    if (field === 'radio' || field === 'name') { syncZonesMap(); syncHomeMarkers(); }
+  });
+
+  $('home-zones').addEventListener('click', function (e) {
+    var z = zoneFromEvent(e);
+    if (!z) return;
+    var color = e.target.getAttribute('data-zcolor');
+    if (color) {
+      z.color = color;
+      enqueue('hzone:' + z.id, 'upsertHomeZone', z);
+      renderHomeZones(); syncZonesMap(); renderDomain('home');
+      return;
+    }
+    if (e.target.closest('[data-zplace]')) {
+      hz.placing = hz.placing === z.id ? null : z.id;
+      renderHomeZones(); syncZonesMap();
+      return;
+    }
+    if (e.target.closest('[data-zgeo]')) {
+      var q = String(z.name || '').trim();
+      if (!q) return alert('Donne d’abord un nom à la zone.');
+      $('home-zones-hint').hidden = false;
+      $('home-zones-hint').textContent = 'Recherche de « ' + q + ' »…';
+      geocodeAddress(/strasbourg|bas-rhin|\d{5}/i.test(q) ? q : q + ', Strasbourg').then(function (pt) {
+        if (!pt) {
+          $('home-zones-hint').textContent = 'Introuvable : clique sur « Placer » puis sur la carte.';
+          return;
+        }
+        setZoneCenter(z, pt.lat, pt.lon);
+        renderHomeZones(); syncZonesMap();
+        if (hz.map) hz.map.setView([pt.lat, pt.lon], 14);
+      }).catch(function () {
+        $('home-zones-hint').textContent = 'La recherche n’a pas répondu. Place-la à la main.';
+      });
+      return;
+    }
+    if (e.target.closest('[data-zdel]')) {
+      var n = state.homeOffers.filter(function (o) { return o.zoneId === z.id; }).length;
+      if (!confirm('Retirer la zone « ' + zoneLabel(z) + ' » ?' +
+          (n ? ' Ses ' + n + ' annonce(s) restent, sans zone.' : ''))) return;
+      state.homeZones = state.homeZones.filter(function (r) { return r.id !== z.id; });
+      // El backend tambien las vacia; aqui se hace para verlo ya.
+      state.homeOffers.forEach(function (o) { if (o.zoneId === z.id) o.zoneId = ''; });
+      if (hm.zone === z.id) hm.zone = '';
+      enqueue('hzone-del:' + z.id, 'deleteHomeZone', { id: z.id });
+      renderHomeZones(); syncZonesMap(); renderDomain('home');
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.getAttribute || !e.target.getAttribute('data-add-zone')) return;
+    var row = {
+      id: uid(), profileId: state.profileId, position: nextPosition(state.homeZones),
+      name: '', color: ZONE_COLORS[state.homeZones.length % ZONE_COLORS.length],
+      lat: '', lon: '', radio: '', notas: ''
+    };
+    state.homeZones.push(row);
+    enqueue('hzone:' + row.id, 'upsertHomeZone', row);
+    renderHomeZones();
+    renderDomain('home');
+    focusLast('#home-zones [data-zf="name"]');
+  });
+
+  // =====================================================================
+  //  Mis contactos: agencias, propietarios
+  // =====================================================================
+
+  var HCONTACT_TIPOS = [
+    { value: '', label: '—', tone: 'todo' },
+    { value: 'Agence', label: 'Agence', tone: 'mid' },
+    { value: 'Propriétaire', label: 'Propriétaire', tone: 'good' },
+    { value: 'Bailleur social', label: 'Bailleur social', tone: 'good' },
+    { value: 'Résidence', label: 'Résidence', tone: 'mid' },
+    { value: 'Autre', label: 'Autre', tone: 'low' }
+  ];
+
+  function renderHomeContacts() {
+    var rows = state.homeContacts;
+    var box = $('home-contacts');
+    $('home-contacts-count').textContent = rows.length
+      ? rows.length + (rows.length === 1 ? ' contact' : ' contacts') : '';
+
+    // Los anuncios con una agencia escrita a mano y sin contacto: se pueden convertir.
+    var sueltos = orphanAgencies();
+    var migrar = sueltos.length
+      ? '<p class="callout hc-migrate">' + sueltos.length + ' agence(s) notée(s) dans tes annonces ' +
+        'n’ont pas encore de fiche contact (' + esc(sueltos.slice(0, 4).map(function (g) { return g.name; }).join(', ')) +
+        (sueltos.length > 4 ? '…' : '') + '). ' +
+        '<button class="btn btn--sm" type="button" data-hc-migrate="1">Les créer</button></p>'
+      : '';
+
+    if (!rows.length) {
+      box.innerHTML = migrar + '<p class="empty">Aucun contact. Ajoute les agences que tu appelles, ' +
+        'avec leur numéro et leur mail.</p>';
+      return;
+    }
+    box.innerHTML = migrar + '<div class="table-wrap"><table class="grid">' +
+      '<thead><tr>' +
+        '<th style="width:18%">Nom</th>' +
+        '<th style="width:12%">Type</th>' +
+        '<th style="width:14%">Interlocuteur</th>' +
+        '<th style="width:14%">Téléphone</th>' +
+        '<th style="width:17%">Mail</th>' +
+        '<th style="width:17%">Site / notes</th>' +
+        '<th style="width:64px">Annonces</th>' +
+        '<th style="width:44px"><span class="sr-only">Actions</span></th>' +
+      '</tr></thead><tbody>' +
+      rows.map(function (c) {
+        var n = state.homeOffers.filter(function (o) { return o.contactId === c.id; }).length;
+        var tel = String(c.telefono || '').replace(/[^\d+]/g, '');
+        return '<tr data-hcid="' + esc(c.id) + '">' +
+          '<td data-label="Nom"><input class="cell-input" data-hcf="name" value="' + esc(c.name) +
+            '" placeholder="Ex. : Orpi Esplanade"></td>' +
+          '<td data-label="Type">' + selectHtml(HCONTACT_TIPOS, c.tipo, 'tipo', ' data-hcf="tipo"') + '</td>' +
+          '<td data-label="Interlocuteur"><input class="cell-input" data-hcf="persona" value="' +
+            esc(c.persona) + '" placeholder="Prénom Nom"></td>' +
+          '<td data-label="Téléphone"><div class="cell-sub cell-sub--main">' +
+            '<input class="cell-input" data-hcf="telefono" value="' + esc(c.telefono) +
+              '" placeholder="03…" inputmode="tel">' +
+            (tel ? '<a class="link-out" href="tel:' + esc(tel) + '" title="Appeler">📞</a>' : '') +
+          '</div></td>' +
+          '<td data-label="Mail"><div class="cell-sub cell-sub--main">' +
+            '<input class="cell-input" data-hcf="email" value="' + esc(c.email) +
+              '" placeholder="contact@…" inputmode="email" spellcheck="false">' +
+            (c.email ? '<a class="link-out" href="mailto:' + esc(c.email) + '" title="Écrire">✉️</a>' : '') +
+          '</div></td>' +
+          '<td data-label="Site / notes">' +
+            '<div class="cell-sub cell-sub--main"><input class="cell-input" data-hcf="web" value="' + esc(c.web) +
+              '" placeholder="Site web" inputmode="url" spellcheck="false">' + linkOutHtml(c.web) + '</div>' +
+            '<textarea class="cell-sub-input" data-hcf="notas" rows="1" placeholder="Notes, adresse, horaires…">' +
+              esc(c.notas) + '</textarea>' +
+          '</td>' +
+          '<td data-label="Annonces"><span class="cell-plain">' + n + '</span></td>' +
+          '<td class="cell-actions"><button class="row-del" type="button" data-hcdel="1" ' +
+            'aria-label="Retirer ce contact">×</button></td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div>';
+    autoGrowAll(box);
+  }
+
+  /** Agencias escritas a mano en los anuncios que aun no tienen contacto. */
+  function orphanAgencies() {
+    var groups = {};
+    state.homeOffers.forEach(function (o) {
+      if (o.contactId || !String(o.agencia || '').trim()) return;
+      var k = normKey(o.agencia);
+      (groups[k] = groups[k] || { name: o.agencia.trim(), offers: [] }).offers.push(o);
+    });
+    return Object.keys(groups).map(function (k) { return groups[k]; });
+  }
+
+  /** Comun a la tabla de contactos y al bloque de contacto de la ficha. */
+  function homeContactInput(e) {
+    var field = e.target.getAttribute('data-hcf');
+    var tr = e.target.closest('[data-hcid]');
+    var c = tr && byId(state.homeContacts, tr.getAttribute('data-hcid'));
+    if (!c) return;
+    c[field] = e.target.value;
+    if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
+    if (e.target.tagName === 'SELECT') e.target.setAttribute('data-tone', toneOf(HCONTACT_TIPOS, e.target.value));
+    if (field === 'web') refreshLinkOut(e.target);
+    enqueue('hcontact:' + c.id, 'upsertHomeContact', c);
+    renderHomeMapSide();
+  }
+
+  $('home-contacts').addEventListener('input', function (e) {
+    if (e.target.getAttribute('data-hcf') && e.target.tagName !== 'SELECT') homeContactInput(e);
+  });
+  $('home-contacts').addEventListener('change', function (e) {
+    if (e.target.getAttribute('data-hcf') && e.target.tagName === 'SELECT') homeContactInput(e);
+    // Al salir del campo se repinta: aparecen el telefono y el mail clicables.
+    else if (e.target.getAttribute('data-hcf') === 'telefono' || e.target.getAttribute('data-hcf') === 'email') {
+      renderHomeContacts();
+    }
+  });
+
+  $('home-contacts').addEventListener('click', function (e) {
+    if (e.target.getAttribute('data-hc-migrate')) {
+      var nuevos = 0;
+      orphanAgencies().forEach(function (g) {
+        var k = normKey(g.name);
+        var c = state.homeContacts.filter(function (x) { return normKey(x.name) === k; })[0];
+        if (!c) {
+          c = newHomeContact(g.name);
+          var conTel = g.offers.filter(function (o) { return String(o.telefono || '').trim(); })[0];
+          if (conTel) { c.telefono = conTel.telefono; enqueue('hcontact:' + c.id, 'upsertHomeContact', c); }
+          nuevos++;
+        }
+        g.offers.forEach(function (o) {
+          o.contactId = c.id;
+          enqueue('offer:' + o.id, 'upsertHomeOffer', o);
+        });
+      });
+      renderHomeContacts();
+      renderDomain('home');
+      return alert(nuevos + ' contact(s) créé(s), et les annonces leur sont rattachées.');
+    }
+    if (!e.target.getAttribute('data-hcdel')) return;
+    var id = e.target.closest('[data-hcid]').getAttribute('data-hcid');
+    var c = byId(state.homeContacts, id);
+    if (!c) return;
+    var n = state.homeOffers.filter(function (o) { return o.contactId === id; }).length;
+    if (!confirm('Retirer « ' + contactLabel(c) + ' » ?' +
+        (n ? ' Ses ' + n + ' annonce(s) restent, sans contact.' : ''))) return;
+    state.homeContacts = state.homeContacts.filter(function (r) { return r.id !== id; });
+    state.homeOffers.forEach(function (o) { if (o.contactId === id) o.contactId = ''; });
+    enqueue('hcontact-del:' + id, 'deleteHomeContact', { id: id });
+    renderHomeContacts();
+    renderDomain('home');
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.getAttribute || !e.target.getAttribute('data-add-hcontact')) return;
+    newHomeContact('');
+    renderHomeContacts();
+    renderSubCounts();
+    focusLast('#home-contacts [data-hcf="name"]');
   });
 
   // ------------------------------------------------------------ montage
@@ -4974,9 +5869,12 @@
   function renderLogement() {
     renderSites('home');
     renderCriteria('home');
+    renderHomeZones();
+    renderHomeContacts();
     renderHomeOffers();
     renderHomeCompare();
     syncHomeMarkers();
+    syncZonesMap();
   }
 
   wireSites('veh');
@@ -4991,6 +5889,10 @@
     if (e.key !== 'Escape') return;
     if (!$('veh-modal').hidden) return closeVehOffer();
     if (!$('home-modal').hidden) return closeHomeOffer();
+    if (hm.placing || hz.placing) {
+      hm.placing = null; hz.placing = null;
+      syncHomeMarkers(); renderHomeZones(); syncZonesMap();
+    }
   });
 
   // =====================================================================
